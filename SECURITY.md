@@ -17,8 +17,8 @@ it opens a private advisory thread visible only to the maintainers.
 
 Do **not** open a public issue for anything in the "in scope" list below.
 
-If private reporting is unavailable to you, email the maintainer address in
-`README.md` and put `SECURITY` in the subject.
+If private reporting is unavailable to you, open a public issue that asks for a
+private contact and says nothing about the problem itself.
 
 Expect an acknowledgement within a week. This is a personal project maintained in
 spare time, so there is no formal SLA and no bounty.
