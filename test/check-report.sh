@@ -105,6 +105,8 @@ neg() { # name, sed-expr-or-cmd, expected-substring
 neg raw-template "cp '$ROOT/offensive/templates/finding.md' \"\$d/report/99-new.md\"" "still the template text"
 neg unknown-htpx "sed -i 's/^- \*\*htpx:\*\* kerberoast-getuserspns/- **htpx:** no-such-entry/' \"\$d/report/01-kerberoast-svc-sql.md\"" "not in the corpus"
 neg bad-technique "sed -i 's/^- \*\*ATT&CK:\*\* T1087.002/- **ATT\&CK:** T10872/' \"\$d/report/05-anonymous-ldap.md\"" "is not a technique id"
+neg bare-placeholder "sed -i 's/^Any domain user can request/Confirmed on <hostname>. Any domain user can request/' \"\$d/report/01-kerberoast-svc-sql.md\"" "placeholder: <hostname>"
+neg optional-placeholder "sed -i 's/^2. Run .impacket-GetUserSPNs. with/2. Connect to \`<dc-host>\` and run impacket-GetUserSPNs with/' \"\$d/report/01-kerberoast-svc-sql.md\"" "'Reproduction' still has a placeholder"
 neg unset-severity "sed -i 's/^- \*\*Severity:\*\* High/- **Severity:** Critical \/ High/' \"\$d/report/03-smb-signing-relay.md\"" "severity not set"
 
 d="$TMP/neg-raw-template"
@@ -115,6 +117,34 @@ if ! mk "$d" --out "$TMP/nodraft" --format md >/dev/null 2>&1 && [[ ! -e "$TMP/n
   ok "errors stop the build before anything is written"
 else bad "build with errors wrote output"; fi
 
+# --draft on a CLEAN tree still stamps DRAFT (the flag, not the error count, decides).
+mk "$EX" --draft --out "$TMP/cleandraft" --format md >/dev/null 2>&1
+if has "$TMP"/cleandraft/*-report.md "**DRAFT**. Not for delivery." &&
+   ! has "$TMP"/cleandraft/*-report.md "validation errors"; then
+  ok "--draft stamps a clean report too"
+else bad "--draft ignored on a clean tree"; fi
+
+# Screenshot links are relative to the FINDING; the report lives in report/build/.
+d="$TMP/shot"; cp -r "$EX" "$d"; mkdir -p "$d/screenshots"
+python3 -c 'import base64,sys; open(sys.argv[1],"wb").write(base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="))' "$d/screenshots/proof.png"
+printf '\n![proof](../screenshots/proof.png)\n' >>"$d/report/02-adcs-esc1.md"
+mk "$d" --out "$d/report/build" --format md,html >/dev/null 2>&1 || true
+if has "$d"/report/build/*-report.md "![proof](../../screenshots/proof.png)"; then
+  ok "screenshot link rebased onto the output directory"
+else bad "screenshot link not rebased"; fi
+if command -v pandoc >/dev/null; then
+  has "$d"/report/build/*-report.html 'src="data:image/png' && ok "screenshot embedded in HTML" ||
+    bad "screenshot missing from HTML"
+fi
+
+# A PDF-only rebuild must not delete the HTML a previous build delivered.
+if command -v pandoc >/dev/null && { command -v weasyprint >/dev/null || command -v wkhtmltopdf >/dev/null; }; then
+  mk "$EX" --out "$TMP/keep" --format html >/dev/null 2>&1
+  mk "$EX" --out "$TMP/keep" --format pdf >/dev/null 2>&1
+  [[ -f "$(ls "$TMP"/keep/*-report.html 2>/dev/null)" ]] && ok "PDF-only rebuild keeps existing HTML" ||
+    bad "PDF-only rebuild deleted the HTML"
+fi
+
 # The engagement-data rule: no default build into an un-ignored path in a git work tree.
 g="$TMP/repo"; mkdir -p "$g"; cp -r "$EX" "$g/eng"; git -C "$g" init -q
 rc=0; o="$(mk "$g/eng" --format md 2>&1)" || rc=$?
@@ -124,6 +154,11 @@ else bad "built into a git work tree (rc=$rc)"; fi
 printf 'eng/report/build/\n' >"$g/.gitignore"
 mk "$g/eng" --format md >/dev/null 2>&1 && [[ -d "$g/eng/report/build" ]] &&
   ok "…unless that path is git-ignored" || bad "ignored build dir still refused"
+rm -rf "$g/eng/report/build"
+printf 'eng/report/build/*\n!eng/report/build/*.md\n' >"$g/.gitignore"
+rc=0; mk "$g/eng" --format md,layer >/dev/null 2>&1 || rc=$?
+[[ $rc -eq 2 && ! -e "$g/eng/report/build" ]] && ok "checks each output file, not the directory" ||
+  bad "un-ignored report file inside an ignored dir was written (rc=$rc)"
 
 # 6 ── template ↔ parser drift
 before=$fail

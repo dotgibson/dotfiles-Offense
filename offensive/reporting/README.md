@@ -25,13 +25,13 @@ nvim report/01-kerberoast.md                  # fill it in
 mkreport --check                              # validate, write nothing
 mkreport                                      # build everything into report/build/
 mkreport --format html --author "G. Allen"    # just the HTML
-mkreport --draft                              # build despite errors, stamped DRAFT
+mkreport --draft                              # stamp DRAFT; builds despite errors
 ```
 
 With no path it reads `$ENGAGEMENT`; pass a directory to build any other tree.
 
 Like `note` and `logshell`, it will not write engagement data where git can commit
-it: if the default `report/build/` sits inside a git work tree and is not
+it: if any default output file inside a git work tree is tracked or not
 git-ignored, it refuses (exit 2). Pass `--out DIR`, or ignore that path in a
 private repo that is meant to hold it.
 
@@ -56,7 +56,8 @@ cover. Both accept a comma-separated list.
 
 Errors stop the build (exit 1) unless you pass `--draft`:
 
-- a section still holding the template's text or a `` `<placeholder>` ``
+- a section still holding the template's text, or a `<placeholder>` (backticked or
+  bare) anywhere outside a code block; `<redacted>` is allowed
 - severity left as `Critical / High / Medium / Low / Info`
 - no affected asset
 - an `htpx:` id the vendored corpus does not have
@@ -75,6 +76,10 @@ hash).
 | `<engagement>-report.html` | `pandoc` |
 | `<engagement>-report.pdf` | `pandoc` plus one of `weasyprint`, `wkhtmltopdf`, `typst` or a LaTeX engine |
 | `<engagement>-attack-layer.json` | nothing |
+
+Links and images in a finding are relative to the finding itself
+(`../screenshots/proof.png`); mkreport rebases them onto the output directory, so
+the Markdown, HTML and PDF all find the file.
 
 Findings are sorted by severity and numbered `F-01`, `F-02`… The HTML embeds its
 CSS and images, so it is one file you can email. weasyprint and wkhtmltopdf render

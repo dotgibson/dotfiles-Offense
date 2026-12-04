@@ -75,6 +75,14 @@ TACTICS = {
 
 TECH_RE = re.compile(r"^T\d{4}(?:\.\d{3})?$")
 PLACEHOLDER_RE = re.compile(r"`<[^>`]+>`")
+# A bare `<hostname>` in prose is the same unfinished prompt with the backticks dropped.
+# Not caught: HTML tags, autolinks (`:`), e-mail autolinks (`@`), and the `<redacted>`
+# marker, which is a deliberate edit rather than a forgotten one.
+BARE_PLACEHOLDER_RE = re.compile(r"<(/?[A-Za-z][^<>\n:@]*)>")
+CODE_SPAN_RE = re.compile(r"`[^`\n]*`")
+HTML_TAGS = {"br", "b", "i", "u", "em", "strong", "sub", "sup", "kbd", "code", "pre", "p",
+             "span", "div", "details", "summary", "mark", "small", "hr", "img", "a",
+             "ul", "ol", "li", "table", "tr", "td", "th", "thead", "tbody", "blockquote"}
 FENCE_RE = re.compile(r"^\s*(```|~~~)")
 HEADING_RE = re.compile(r"^(#{1,6})(\s)")
 # Things that should have been redacted before a report leaves the building.
@@ -260,6 +268,26 @@ def template_sections() -> dict[str, str]:
     return t.sections if t else {}
 
 
+def find_placeholder(md: str) -> str | None:
+    """The first unfilled `<…>` prompt in `md`, ignoring fenced code (where `<target>`
+    is often a literal the reader is meant to substitute) and ordinary code spans."""
+    in_fence = False
+    for ln in md.splitlines():
+        if FENCE_RE.match(ln):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        m = PLACEHOLDER_RE.search(ln)
+        if m:
+            return m.group(0)
+        for m in BARE_PLACEHOLDER_RE.finditer(CODE_SPAN_RE.sub("", ln)):
+            word = m.group(1).strip().lstrip("/").split()[0].lower()
+            if word not in HTML_TAGS and word != "redacted":
+                return m.group(0)
+    return None
+
+
 def _norm(s: str) -> str:
     return re.sub(r"\s+", " ", s).strip()
 
@@ -312,12 +340,16 @@ def resolve_finding(f: Finding, corpus: Corpus, tmpl: dict[str, str], probs: Pro
             probs.err(where, f"section '{name}' is empty")
         elif name in tmpl and _norm(body) == _norm(tmpl[name]):
             probs.err(where, f"section '{name}' is still the template text")
-        elif PLACEHOLDER_RE.search(body):
-            probs.err(where, f"section '{name}' still has a `<placeholder>`")
     for name in OPTIONAL_SECTIONS:
         body = f.sections.get(name, "")
         if body and name in tmpl and _norm(body) == _norm(tmpl[name]):
             f.sections[name] = ""  # untouched optional section: drop, don't print "1. 2."
+    # Every section that will be RENDERED — required, optional or one the tester added.
+    for name, body in f.sections.items():
+        if body.strip() and not (name in tmpl and _norm(body) == _norm(tmpl[name])):
+            ph = find_placeholder(body)
+            if ph:
+                probs.err(where, f"section '{name}' still has a placeholder: {ph}")
 
     for pat, label in REDACTION_CHECKS:
         for name, body in f.sections.items():
@@ -382,6 +414,33 @@ def demote(md: str, by: int) -> str:
     return "\n".join(out)
 
 
+LINK_RE = re.compile(r"(!?\[[^\]\n]*\]\()([^)\s]+)((?:\s+\"[^\"]*\")?\))")
+
+
+def rebase_links(md: str, src_dir: Path, out_dir: Path, missing: list[str]) -> str:
+    """A finding links `../screenshots/x.png` relative to ITSELF; the assembled report
+    lives in report/build/. Re-point every local link and image at the same file from
+    the output directory, so the Markdown deliverable, pandoc and the PDF all find it."""
+    def fix(m: re.Match) -> str:
+        target = m.group(2)
+        if re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", target) or target.startswith(("#", "/", "<")):
+            return m.group(0)
+        path, frag = (target.split("#", 1) + [""])[:2]
+        real = (src_dir / path).resolve()
+        if not real.exists():
+            missing.append(str(real))
+        new = os.path.relpath(real, out_dir) + (f"#{frag}" if frag else "")
+        return m.group(1) + new + m.group(3)
+    out, in_fence = [], False
+    for ln in md.splitlines():
+        if FENCE_RE.match(ln):
+            in_fence = not in_fence
+        elif not in_fence:
+            ln = LINK_RE.sub(fix, ln)
+        out.append(ln)
+    return "\n".join(out)
+
+
 def md_cell(s: str) -> str:
     return s.replace("|", "\\|").replace("\n", " ").strip()
 
@@ -399,7 +458,9 @@ def yaml_str(s: str) -> str:
 
 
 def render_markdown(eng: Path, scope: dict, findings: list[Finding], summary: str,
-                    author: str, draft: bool, date: str) -> str:
+                    author: str, draft: bool, date: str, out_dir: Path,
+                    had_errors: bool = False, missing: list[str] | None = None) -> str:
+    missing = [] if missing is None else missing
     name = scope.get("ENGAGEMENT") or eng.name
     client = scope.get("CLIENT") or name
     out: list[str] = []
@@ -411,7 +472,8 @@ def render_markdown(eng: Path, scope: dict, findings: list[Finding], summary: st
         out.append(f"author: {yaml_str(author)}")
     out += ["lang: en", "toc-title: Contents", "---", ""]
     if draft:
-        out += ["::: draft", "**DRAFT** — built with validation errors. Not for delivery.", ":::", ""]
+        why = " — built with validation errors" if had_errors else ""
+        out += ["::: draft", f"**DRAFT**{why}. Not for delivery.", ":::", ""]
     out += ["::: confidential",
             f"**Confidential.** Prepared for {client}. Contains security-sensitive "
             "information; distribute only to the people named in the rules of engagement.",
@@ -421,7 +483,7 @@ def render_markdown(eng: Path, scope: dict, findings: list[Finding], summary: st
     counts = {s: sum(1 for f in findings if f.severity == s) for s in SEVERITIES}
     out += ["# Executive summary", ""]
     if summary.strip():
-        out += [demote(summary.strip(), 1), ""]
+        out += [demote(rebase_links(summary.strip(), eng / "report", out_dir, missing), 1), ""]
     else:
         worst = next((s for s in SEVERITIES if counts[s]), None)
         lead = (f"The assessment identified **{len(findings)}** finding"
@@ -493,11 +555,13 @@ def render_markdown(eng: Path, scope: dict, findings: list[Finding], summary: st
         for name in REQUIRED_SECTIONS[:3] + ["Reproduction", "Remediation", "References"]:
             body = f.sections.get(name, "").strip()
             if body:
+                body = rebase_links(body, f.path.parent, out_dir, missing)
                 out += [f"### {name}", "", demote(body, 2), ""]
         # Any extra section the tester added keeps its place after the standard ones.
         for name, body in f.sections.items():
             if name not in REQUIRED_SECTIONS + OPTIONAL_SECTIONS and body.strip():
-                out += [f"### {name}", "", demote(body.strip(), 2), ""]
+                body = rebase_links(body.strip(), f.path.parent, out_dir, missing)
+                out += [f"### {name}", "", demote(body, 2), ""]
         if f.detections:
             out += ["### Detection guidance", "",
                     "From the htpx red↔blue corpus: how a defender sees this technique.", ""]
@@ -567,20 +631,28 @@ def build_pdf(md_path: Path, html_path: Path, pdf_path: Path, resource_path: lis
     return None
 
 
-def tracked_location(path: Path) -> bool:
-    """True when `path` sits inside a git work tree and git would NOT ignore it."""
-    probe = path
+def committable(paths: list[Path]) -> list[Path]:
+    """The output files git could commit: inside a work tree and either not ignored or
+    already tracked. Checked per real filename — a `build/*` rule with a `!*.md`
+    exception ignores the directory's other files and still publishes the report."""
+    if not paths or not shutil.which("git"):
+        return []
+    probe = paths[0].parent
     while not probe.exists():
         probe = probe.parent
-    if not shutil.which("git"):
-        return False
     inside = subprocess.run(["git", "-C", str(probe), "rev-parse", "--is-inside-work-tree"],
                             capture_output=True, text=True)
     if inside.returncode != 0 or inside.stdout.strip() != "true":
-        return False
-    ignored = subprocess.run(["git", "-C", str(probe), "check-ignore", "-q", str(path / "x")],
-                             capture_output=True)
-    return ignored.returncode != 0
+        return []
+    bad = []
+    for p in paths:
+        tracked = subprocess.run(["git", "-C", str(probe), "ls-files", "--error-unmatch", str(p)],
+                                 capture_output=True).returncode == 0
+        ignored = subprocess.run(["git", "-C", str(probe), "check-ignore", "-q", "--no-index",
+                                  str(p)], capture_output=True).returncode == 0
+        if tracked or not ignored:
+            bad.append(p)
+    return bad
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -599,7 +671,8 @@ def main(argv: list[str] | None = None) -> int:
                     help="author line (default: $REPORT_AUTHOR)")
     ap.add_argument("--date", default=_dt.date.today().isoformat(), help="report date")
     ap.add_argument("--check", action="store_true", help="validate only; write nothing")
-    ap.add_argument("--draft", action="store_true", help="build despite errors, stamped DRAFT")
+    ap.add_argument("--draft", action="store_true",
+                    help="stamp every page DRAFT; also builds despite validation errors")
     a = ap.parse_args(argv)
 
     if not a.engagement:
@@ -653,35 +726,46 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     out = Path(a.out).expanduser().resolve() if a.out else eng / "report" / "build"
-    if not a.out and tracked_location(out):
+    name = scope.get("ENGAGEMENT") or eng.name
+    safe = re.sub(r"[^A-Za-z0-9_.-]+", "_", name)
+    stem = safe + "-report"
+    targets = {"md": out / f"{stem}.md", "html": out / f"{stem}.html",
+               "pdf": out / f"{stem}.pdf", "layer": out / f"{safe}-attack-layer.json"}
+    risky = committable([targets[f] for f in sorted(formats)]) if not a.out else []
+    if risky:
         # The role layer's one hard rule (see _eng_writeroot in offensive.zsh): engagement
-        # data never lands where git can commit it. A git-ignored build dir is fine — the
-        # example's is — but an un-ignored one inside a work tree is a `git add -A` away
-        # from publishing the client's report.
-        print(f"mkreport: refusing to write the report inside a git work tree: {out}\n"
-              "  pass --out DIR, or git-ignore that path if the repo is private and meant "
-              "to hold it", file=sys.stderr)
+        # data never lands where git can commit it. Each real output file is checked — an
+        # ignored build dir is fine (the example's is), a tracked or un-ignored file is a
+        # `git add -A` away from publishing the client's report.
+        print("mkreport: refusing to write report files git could commit:\n"
+              + "".join(f"  {p}\n" for p in risky)
+              + "  pass --out DIR, or git-ignore (and untrack) them if the repo is private "
+              "and meant to hold them", file=sys.stderr)
         return 2
     out.mkdir(parents=True, exist_ok=True)
-    name = scope.get("ENGAGEMENT") or eng.name
-    stem = re.sub(r"[^A-Za-z0-9_.-]+", "_", name) + "-report"
     summary_p = eng / "report" / "summary.md"
     summary = summary_p.read_text(encoding="utf-8") if summary_p.is_file() else ""
-    md = render_markdown(eng, scope, findings, summary, a.author, bool(probs.errors), a.date)
+    missing: list[str] = []
+    md = render_markdown(eng, scope, findings, summary, a.author, a.draft, a.date, out,
+                         had_errors=bool(probs.errors), missing=missing)
+    for m in sorted(set(missing)):
+        print(f"warning: linked file not found: {m}", file=sys.stderr)
 
     # Pandoc needs the Markdown on disk even when only HTML/PDF was asked for.
     keep_md = "md" in formats
-    md_path = out / f"{stem}.md"
-    tmpdir = None
-    if not keep_md:
-        tmpdir = tempfile.TemporaryDirectory()
-        md_path = Path(tmpdir.name) / f"{stem}.md"
+    # Intermediates (Markdown for pandoc, HTML for the PDF engine) go to a temp dir when
+    # that format was not asked for, so a PDF-only rebuild never clobbers or deletes an
+    # HTML deliverable from an earlier full build.
+    tmpdir = tempfile.TemporaryDirectory()
+    scratch = Path(tmpdir.name)
+    md_path = targets["md"] if keep_md else scratch / f"{stem}.md"
     md_path.write_text(md, encoding="utf-8")
     written = [md_path] if keep_md else []
-    resource_path = [eng / "report", eng]
+    # Links were rebased to be relative to `out`, so that is where pandoc resolves them.
+    resource_path = [out]
 
     try:
-        html_path = out / f"{stem}.html"
+        html_path = targets["html"] if "html" in formats else scratch / f"{stem}.html"
         need_html = "html" in formats or "pdf" in formats
         if need_html:
             if not shutil.which("pandoc"):
@@ -692,7 +776,7 @@ def main(argv: list[str] | None = None) -> int:
             if "html" in formats:
                 written.append(html_path)
         if "pdf" in formats:
-            pdf_path = out / f"{stem}.pdf"
+            pdf_path = targets["pdf"]
             used = build_pdf(md_path, html_path, pdf_path, resource_path)
             if used:
                 written.append(pdf_path)
@@ -703,10 +787,8 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 print("note: no PDF engine found (apt install weasyprint); skipped PDF",
                       file=sys.stderr)
-            if "html" not in formats and html_path.exists():
-                html_path.unlink()
         if "layer" in formats:
-            lp = out / f"{re.sub(r'[^A-Za-z0-9_.-]+', '_', name)}-attack-layer.json"
+            lp = targets["layer"]
             lp.write_text(json.dumps(navigator_layer(name, findings), indent=2) + "\n",
                           encoding="utf-8")
             written.append(lp)
@@ -714,11 +796,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"mkreport: {exc.cmd[0]} failed (exit {exc.returncode})", file=sys.stderr)
         return 2
     finally:
-        if tmpdir is not None:
-            tmpdir.cleanup()
+        tmpdir.cleanup()
 
     sev = ", ".join(f"{sum(1 for f in findings if f.severity == s)} {s}" for s in SEVERITIES)
-    print(f"✓ {len(findings)} finding(s) ({sev})" + ("  [DRAFT]" if probs.errors else ""))
+    print(f"✓ {len(findings)} finding(s) ({sev})" + ("  [DRAFT]" if a.draft else ""))
     for p in written:
         print(f"  → {p}")
     return 0
