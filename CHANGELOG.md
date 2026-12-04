@@ -19,6 +19,19 @@ release line.
 
 ### Security
 
+- **Engagement scope guard.** `scope/scope.txt` was written first by
+  `mkengagement` and then never read. `nmap`, `masscan`, `nxc`/`netexec`, `ffuf`,
+  `feroxbuster`, `gobuster`, `nuclei`, `httpx-toolkit` and `katana` are now shell
+  functions (`offensive/scopeguard/`) that check every target (IP, CIDR, nmap octet
+  range, hostname, URL, `-iL`/`-l` list, raw request file, piped stdin) against its
+  `IN SCOPE` / `OUT SCOPE` lines before the binary runs. It fails closed: no
+  engagement, an empty or unparseable scope, an unverifiable target, or a CIDR
+  overlapping an exclusion the command does not itself `--exclude` all refuse.
+  Hostnames are matched, never resolved. Decisions are logged to
+  `scope/scope-guard.log` without argv, so `nxc` credentials stay out of it. New
+  `scope` command (`show`/`test`/`targets`/`edit`/`log`); `command <tool>` is the
+  visible bypass. Gated by `test/check-scope-guard.sh` (`make scope-guard`, CI job
+  `scope-guard`).
 - **Engagement-data write guard.** `note`, `logshell`, `bhce` and `nmapsweep` used
   to fall back to `$PWD` when `$ENGAGEMENT` was unset, so running them inside a
   checkout wrote client data into that repo. They now resolve their root through

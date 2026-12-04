@@ -22,7 +22,7 @@
 # Run `make` with no target for the list.
 # ──────────────────────────────────────────────────────────────────────────────
 .DEFAULT_GOAL := help
-.PHONY: help lint check shellcheck markdown trap-guard test corpus-commands view-counts packages-check secrets \
+.PHONY: help lint check shellcheck markdown trap-guard test corpus-commands view-counts scope-guard packages-check secrets \
         core-verify core-check core-sync core-lock companion-check companion-sync companion-integrity \
         dry-run bootstrap-dry hooks
 
@@ -96,6 +96,7 @@ test: ## Run the repo's behavioural checks
 	@./test/check-view-counts.sh
 	@./test/check-corpus-commands.sh --self-test
 	@./test/check-corpus-commands.sh
+	@./test/check-scope-guard.sh
 	@echo "✓ tests pass"
 
 view-counts: ## Do the views still state the corpus's real red/blue/projected counts?
@@ -114,6 +115,12 @@ corpus-commands: ## Does every command in the red corpus resolve to something? (
 	@# and `dfscoerce` shipped through that gap. See issue #208.
 	@./test/check-corpus-commands.sh --self-test
 	@./test/check-corpus-commands.sh
+
+scope-guard: ## Do out-of-scope targets really stop nmap/nxc/ffuf/nuclei? (offline)
+	@# The wrappers in offensive/scopeguard/ are the only thing between a typo'd octet and
+	@# a client's out-of-scope host. Unit tests prove the verdicts; the shell half runs the
+	@# real zsh wrappers against stub binaries and proves a refusal leaves them UNRUN.
+	@./test/check-scope-guard.sh
 
 packages-check: ## Does every offensive-packages.txt name still resolve on Kali? (advisory)
 	@./test/check-packages.sh || true

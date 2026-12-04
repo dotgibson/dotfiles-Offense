@@ -25,7 +25,7 @@
 # says so loudly.
 
 zsh                     # the shell this layer runs in — not optional
-python3                 # backs hethttp's `python3 -m http.server`
+python3                 # backs hethttp's `python3 -m http.server` and the scope guard
 tmux                    # the `prefix + e` engagement popup and tmux-eng.sh
 # Bare-name invocation, no HAVE_* guard, in BOTH halves of the engagement switcher:
 # offensive/offensive.zsh's eng() and offensive/tmux/tmux-eng.sh. Same membership basis as

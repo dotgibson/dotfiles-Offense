@@ -99,7 +99,9 @@ stack or you're off Kali; it is no longer the only one.
 
 - **Scope first.** `scope/scope.txt` lists in-scope, out-of-scope, the auth
   reference, the time window, and an emergency "stop" contact. If it's blank,
-  you're not ready to run.
+  you're not ready to run — and the scope guard agrees: with an empty `IN SCOPE`
+  the wrapped scanners (`nmap`, `nxc`, `ffuf`, `nuclei`, …) refuse every target.
+  `scope test <target>` checks one by hand; `scope log` is the refusal trail.
 - **Everything in `~/engagements`, never in the repo.** `$ENGAGEMENTS_DIR` lives
   outside any git tree; the Kali repo's paranoid `.gitignore` is only a backstop.
   Client data in a public showcase repo is a career-ender.

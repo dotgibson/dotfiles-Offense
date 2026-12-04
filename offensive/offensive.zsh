@@ -137,6 +137,18 @@ _eng_writeroot() {
   print -r -- "$PWD"
 }
 
+# ── Scope guard ───────────────────────────────────────────────────────────────
+# scope.txt used to be written FIRST and then never read. This makes it a gate:
+# nmap/masscan/nxc/ffuf/feroxbuster/gobuster/nuclei/httpx-toolkit/katana become
+# functions that refuse any target outside $ENGAGEMENT/scope/scope.txt — fail
+# closed, logged to scope/scope-guard.log. `scope` shows/tests the scope;
+# `command nmap …` is the visible bypass. See offensive/scopeguard/.
+if [[ -r "$DOTFILES_OFFENSE/offensive/scopeguard/scope-guard.zsh" ]]; then
+  source "$DOTFILES_OFFENSE/offensive/scopeguard/scope-guard.zsh"
+else
+  print -ru2 -- "offensive: scope guard not found under $DOTFILES_OFFENSE — scanners are UNGUARDED"
+fi
+
 # ── Tool ergonomics (guarded) ─────────────────────────────────────────────────
 [[ -n ${HAVE_NXC:-}    ]] && alias smb='nxc smb' && alias ldap='nxc ldap' && alias winrm='nxc winrm'
 [[ -n ${HAVE_MSF:-}    ]] && alias msf='msfconsole -q'
@@ -319,8 +331,10 @@ AUTH REF   :          # contract / ROE / authorization-letter reference
 WINDOW     :          # permitted start–end (date + time + TZ)
 
 IN SCOPE   :          # hosts / CIDRs / domains / apps explicitly authorized
+                      # one or more per line, comma/space separated:
+                      # 10.10.0.0/16  10.20.0.5-10.20.0.40  app.acme.example  *.corp.acme.example
 
-OUT SCOPE  :          # explicitly off-limits — DO NOT TOUCH
+OUT SCOPE  :          # explicitly off-limits — DO NOT TOUCH (wins over IN SCOPE)
 
 CONSTRAINTS:          # no-DoS, business hours only, data-handling, etc.
 EMERGENCY  :          # client contact + your team lead, for "stop" calls
