@@ -124,4 +124,14 @@ paranoid `.gitignore` as backup.
   field references; documents `htp`/`xdev`/`evade`/`ipp`/`htpx` and the `offensive.zsh`
   helpers, including why the openers are read-only)
 - `bootstrap.sh` — symlinks Core + the offensive role layer; probes host tools; `--install` is opt-in
+- `image/` — the **attack box image** (`ghcr.io/dotgibson/attackbox:slim|full`).
+  `Containerfile` stacks kali-rolling → dotfiles-Debian at a release tag (`DEBIAN_REF`) →
+  this repo, and calls each repo's own `bootstrap.sh`; it must never grow a second
+  installer, so a tool belongs in `install/offensive-packages.txt` (full) or
+  `image/slim-packages.txt` (slim), not in a `RUN apt-get`. `image/attackbox` is the host
+  launcher (bash 3.2-safe for macOS); `image/rootfs/` holds the in-image helpers
+  (`attackbox-entry`, `attackbox-wire` for distrobox, the build-CA and apt scripts).
+  Gate: `test/check-image.sh` (`make image-test`), run by `.github/workflows/image.yml`
+  on native amd64 + arm64 runners before anything is pushed. Bump `DEBIAN_REF` when
+  dotfiles-Debian releases; a stale ref is how the image drifts from a bare-metal box
 - `core/` — vendored Core (read-only here; edit upstream in dotfiles-core)

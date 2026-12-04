@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# attackbox-prewarm — fetch everything Core installs lazily, at build time, so the box
+# works OFFLINE from its first prompt (an isolated lab, an air-gapped client network).
+# Run as the operator, after both bootstraps.
+#
+#   zsh   Core's 45-plugins.zsh clones each pinned plugin the first time it is LOADED,
+#         and it defers four of them (autosuggestions, syntax-highlighting,
+#         history-substring-search, you-should-use) through zsh-defer until the line
+#         editor is idle. A non-interactive `zsh -lic exit` never gets there, so those
+#         four would still be fetched at the first real prompt. Instead, walk the pin
+#         table (ZPLUGIN_PINS) and install every entry with Core's own loader — no
+#         plugin names are copied here, so a plugin Core adds is prewarmed too — then
+#         fail if any pinned plugin is still missing.
+#   nvim  lazy.nvim restores to lazy-lock.json. Best-effort: nvim is absent on a
+#         non-Kali stand-in base, and a failure retries on first launch.
+set -euo pipefail
+# The bootstraps' PATH additions live in the zsh layer, not this bash: put the user bin
+# dirs first so an nvim the OS layer installed into ~/.local/bin (its route on Ubuntu)
+# is the one found here.
+export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+
+echo ":: prewarm: zsh plugins (every ZPLUGIN_PINS entry)"
+# shellcheck disable=SC2016  # zsh expands this, not bash
+DOTFILES_NO_AUTOTMUX=1 zsh -lic '
+  (( ${#ZPLUGIN_PINS} )) || { print -u2 "prewarm: ZPLUGIN_PINS is empty — did 45-plugins.zsh load?"; exit 1 }
+  local k miss=0
+  for k in ${(k)ZPLUGIN_PINS}; do
+    [[ -d $ZPLUGINDIR/${k#*/} ]] || _zplugin_load ${k%%/*} ${k#*/} >/dev/null 2>&1 || true
+  done
+  for k in ${(k)ZPLUGIN_PINS}; do
+    [[ -d $ZPLUGINDIR/${k#*/} ]] || { print -u2 "prewarm: plugin not installed: $k"; miss=1 }
+  done
+  exit $miss
+'
+
+if command -v nvim >/dev/null 2>&1; then
+  echo ":: prewarm: nvim plugins (lazy-lock.json)"
+  nvim --headless '+Lazy! restore' +qa ||
+    echo "warn: nvim plugin restore failed; it will retry on first launch" >&2
+fi

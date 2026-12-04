@@ -1,0 +1,33 @@
+#!/bin/sh
+# attackbox-entry — the image's ENTRYPOINT. Prints a short banner on an interactive start,
+# checks the one thing that commonly goes wrong (an engagements mount the operator cannot
+# write), then execs the command (default: zsh -l). Never blocks a non-interactive run.
+set -eu
+
+if [ -t 1 ] && [ -z "${ATTACKBOX_QUIET:-}" ]; then
+  flavor="${ATTACKBOX:-?}"
+  ver="$(cat /etc/attackbox-release 2>/dev/null || echo dev)"
+  cat <<BANNER
+
+  dotgibson attack box · ${flavor} · ${ver}
+  ──────────────────────────────────────────────────────────────
+  mkengagement <name>   scope-first engagement tree in ~/engagements
+  scope                 show / test the active engagement's scope
+  htp ipp xdev evade    field references        htpx   red↔blue corpus
+  mkreport              findings → HTML / PDF / ATT&CK layer
+  sudo openvpn ~/vpn/<lab>.ovpn                 (start the box with: attackbox --vpn)
+
+  Authorized targets only. The scope guard fails closed.
+
+BANNER
+fi
+
+eng="$HOME/engagements"
+if [ -d "$eng" ] && ! [ -w "$eng" ]; then
+  echo "attackbox: $eng is not writable by $(id -un) (uid $(id -u))." >&2
+  echo "           The host directory belongs to another uid. Rootless podman maps it" >&2
+  echo "           (the attackbox launcher does this), or chown the host dir to 1000." >&2
+fi
+
+[ "$#" -gt 0 ] || set -- zsh -l
+exec "$@"

@@ -631,6 +631,22 @@ on every `companion-sync`, and the corpus is authoritative when they disagree.
 
 ### Added
 
+- **The attack box image.** `image/Containerfile` builds Kali rolling +
+  dotfiles-Debian + this layer into one OCI image, published to
+  `ghcr.io/dotgibson/attackbox` as `slim` (shell, references, scope guard,
+  `mkreport` with its PDF toolchain, VPN clients, a small recon kit) and `full`
+  (+ `bootstrap.sh --install`). Both stages call the repos' own bootstraps, so the
+  image cannot drift from a bare-metal install. Runs as an unprivileged `op` user;
+  zsh and nvim plugins are pre-fetched so the box works offline from the first
+  prompt. `image/attackbox` is a host launcher for macOS, WSL and Linux (docker or
+  podman: engagement mount, persistent history, `--vpn`, `--host-net`, `-p`, join a
+  running box); `attackbox-wire` wires a distrobox home. `test/check-image.sh`
+  (`make image-test`) runs the scope-guard and report gates inside the image, proves
+  the real `nmap` refuses an out-of-scope target, and checks the build-time CA did
+  not ship. `.github/workflows/image.yml` builds on native amd64 and arm64 runners,
+  smoke-tests each, and on release tags, weekly and on demand publishes a manifest
+  signed with cosign and carrying SBOM and SLSA provenance.
+
 - **`mkreport`: findings to a finished pentest report.** `offensive/reporting/mkreport.py`
   reads an engagement's `scope/scope.txt` and the `report/*.md` copies of
   `templates/finding.md`, validates them, and writes a severity-ordered Markdown report,

@@ -1,0 +1,41 @@
+#!/bin/sh
+# attackbox-apt-https — first apt step of the image: get ca-certificates, then move every
+# Kali source to HTTPS.
+#
+# The kali-rolling image ships plain-http sources and no CA store, so HTTPS cannot be the
+# FIRST fetch on a normal network. Packages are signature-checked either way; HTTPS adds
+# privacy for the package list, and it is the only thing a CONNECT-only egress proxy
+# will carry. So:
+#   - with the `extra_ca` build secret (a proxied build host): go HTTPS from the first
+#     fetch, using that bundle, because plain http would not get out at all;
+#   - without it (CI, a laptop): one http fetch for ca-certificates, then HTTPS.
+set -eu
+secret=/run/secrets/extra_ca
+# Kali's redirector, plus Debian's and Ubuntu's, so KALI_IMAGE can be overridden with a
+# plain Debian/Ubuntu base for testing the plumbing without a Kali mirror.
+mirror_re='s#http://\(http\.kali\.org\|deb\.debian\.org\|archive\.ubuntu\.com\|security\.ubuntu\.com\|ports\.ubuntu\.com\)/#https://\1/#g'
+
+to_https() {
+  for f in /etc/apt/sources.list /etc/apt/sources.list.d/*; do
+    [ -f "$f" ] && sed -i "$mirror_re" "$f"
+  done
+  return 0
+}
+
+if [ -s "$secret" ]; then
+  # apt fetches as the unprivileged `_apt` user, which cannot read a root-only secret
+  # mount, so hand it a world-readable copy (a CA bundle is public material).
+  ca=/tmp/attackbox-build-ca.pem
+  install -m 0644 "$secret" "$ca"
+  to_https
+  apt-get -o Acquire::https::CAInfo="$ca" -o APT::Update::Error-Mode=any update
+  apt-get -o Acquire::https::CAInfo="$ca" install -y --no-install-recommends ca-certificates
+  rm -f "$ca"
+  /usr/local/sbin/attackbox-build-ca on
+else
+  apt-get -o APT::Update::Error-Mode=any update
+  apt-get install -y --no-install-recommends ca-certificates
+  to_https
+fi
+# Fail the build on ANY index that did not download, rather than install from a stale list.
+apt-get -o APT::Update::Error-Mode=any update

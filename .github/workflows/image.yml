@@ -1,0 +1,306 @@
+# .github/workflows/image.yml
+# ──────────────────────────────────────────────────────────────────────────────
+# The attack box image: build image/Containerfile, prove it with test/check-image.sh, and
+# publish it to GHCR as a signed, multi-arch image.
+#
+#   ghcr.io/dotgibson/attackbox:slim   (also :latest)   operator workstation
+#   ghcr.io/dotgibson/attackbox:full                    + install/offensive-packages.txt
+#   …:slim-vX.Y.Z / :full-vX.Y.Z                        on each release tag of this repo
+#   …:slim-YYYYMMDD / :full-YYYYMMDD                    every publish, so a rollback has a name
+#
+# WHEN IT RUNS
+#   pull_request   build + smoke-test both flavors on both arches; push nothing. PATH-FILTERED
+#                  (unlike checks.yml, which explains why it is not): this is a 30–60 minute
+#                  job and is deliberately NOT a required check, so a skipped run can never
+#                  leave a PR waiting on it. It fires on what changes the image's contents.
+#   auto-tag done  build, test, publish with the version tag, when auto-tag.yml has just cut
+#                  one. A `push: tags` trigger alone cannot catch those: auto-tag pushes with
+#                  GITHUB_TOKEN, and GitHub starts no workflow from a GITHUB_TOKEN push. So
+#                  this follows auto-tag's completion (workflow_run), checks out the commit
+#                  it ran on, and publishes only if a v* tag points at it.
+#   push v* tag    the same, for a tag pushed by hand (a person's push does trigger).
+#   schedule       weekly. kali-rolling moves daily and the image pins nothing below
+#                  it, so a weekly rebuild is how the tools in :full stay current.
+#   dispatch       on demand; publishes unless `publish` is unticked.
+#
+# HOW IT PUBLISHES
+#   Each arch builds on a NATIVE runner (ubuntu-24.04 / ubuntu-24.04-arm), never QEMU: the
+#   :full layer is a few thousand apt packages and would take hours emulated. Each leg pushes
+#   by digest only; the `publish` job stitches the digests into one manifest list per flavor,
+#   then signs it with cosign (keyless, GitHub OIDC) and attaches SLSA build provenance.
+#   Verify a pull with:
+#     cosign verify ghcr.io/dotgibson/attackbox:slim \
+#       --certificate-identity-regexp '^https://github.com/dotgibson/dotfiles-Offense/' \
+#       --certificate-oidc-issuer https://token.actions.githubusercontent.com
+#     gh attestation verify oci://ghcr.io/dotgibson/attackbox:slim --owner dotgibson
+#
+# NO THIRD-PARTY ACTIONS, by org policy: dotgibson allows only actions it or GitHub owns,
+# SHA-pinned (a docker/* or sigstore/* `uses:` fails the run at startup). So buildx, the
+# GHCR login and cosign are driven from the shell. buildx ships with the hosted runners'
+# docker; cosign is a release binary checked against a pinned SHA-256.
+#
+# The base is pinned to the kali-rolling DIGEST resolved at the start of each run, and that
+# digest is written into the image's labels, so every published image says exactly which
+# Kali snapshot it was built from.
+# ──────────────────────────────────────────────────────────────────────────────
+name: image
+
+on:
+  pull_request:
+    paths:
+      - image/**
+      - test/check-image.sh
+      - bootstrap.sh
+      - install/offensive-packages.txt
+      - core.lock
+      - .github/workflows/image.yml
+  push:
+    tags: ['v*']
+  workflow_run:
+    workflows: [auto-tag]
+    types: [completed]
+    branches: [main]
+  schedule:
+    - cron: '17 6 * * 1' # Mondays 06:17 UTC
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Push the images to GHCR (untick for a build-and-test only run)
+        type: boolean
+        default: true
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/attackbox
+  KALI: docker.io/kalilinux/kali-rolling
+  COSIGN_VERSION: v3.1.6
+  COSIGN_SHA256: 318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6 # cosign-linux-amd64
+
+jobs:
+  base:
+    name: resolve kali-rolling
+    runs-on: ubuntu-24.04
+    # A failed auto-tag run has nothing to publish.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    outputs:
+      kali: ${{ steps.pin.outputs.kali }}
+      version: ${{ steps.ver.outputs.version }}
+      date: ${{ steps.ver.outputs.date }}
+      ref: ${{ steps.ver.outputs.ref }}
+      tagged: ${{ steps.ver.outputs.tagged }}
+      skip: ${{ steps.ver.outputs.skip }}
+      publish: ${{ steps.ver.outputs.publish }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          # workflow_run checks out the default branch's tip by default, which may already
+          # be past the commit auto-tag tagged. Build exactly that commit.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - id: pin
+        name: Pin the base image to today's digest
+        run: |
+          digest="$(docker buildx imagetools inspect "$KALI:latest" --format '{{json .Manifest}}' | jq -r .digest)"
+          [[ "$digest" == sha256:* ]] || { echo "::error::could not resolve $KALI:latest"; exit 1; }
+          echo "kali=$KALI@$digest" >>"$GITHUB_OUTPUT"
+          echo "base: $KALI@$digest" >>"$GITHUB_STEP_SUMMARY"
+      - id: ver
+        name: Version, ref and whether to publish
+        env:
+          EVENT: ${{ github.event_name }}
+          DISPATCH_PUBLISH: ${{ inputs.publish }}
+        run: |
+          ref="$(git rev-parse HEAD)"
+          tag="$(git tag --points-at "$ref" --list 'v*' --sort=-v:refname | head -1)"
+          skip=false publish=false tagged=false
+          case "$EVENT" in
+            pull_request) ;;
+            schedule) publish=true ;;
+            workflow_dispatch) [[ "$DISPATCH_PUBLISH" == true ]] && publish=true ;;
+            push | workflow_run)
+              # Publish only a commit a v* tag points at. auto-tag cutting nothing leaves
+              # HEAD untagged, and there is no release to build an image for.
+              if [[ -n "$tag" ]]; then publish=true; else skip=true; fi
+              ;;
+          esac
+          if [[ -n "$tag" ]]; then v="$tag" tagged=true
+          else v="$(git describe --tags --always 2>/dev/null || echo "${ref::12}")"; fi
+          {
+            echo "version=$v"; echo "ref=$ref"; echo "tagged=$tagged"
+            echo "skip=$skip"; echo "publish=$publish"
+            echo "date=$(date -u +%Y%m%d)"
+          } >>"$GITHUB_OUTPUT"
+          echo "version $v · ref ${ref::12} · publish=$publish skip=$skip" >>"$GITHUB_STEP_SUMMARY"
+
+  build:
+    name: ${{ matrix.flavor }} · ${{ matrix.arch }}
+    needs: base
+    if: needs.base.outputs.skip != 'true'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 150
+    env:
+      PUBLISH: ${{ needs.base.outputs.publish }}
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        flavor: [slim, full]
+        arch: [amd64, arm64]
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.base.outputs.ref }}
+
+      - name: Free runner disk
+        if: matrix.flavor == 'full'
+        # :full is several GB unpacked and is held twice (build cache + loaded image).
+        # Hosted runners start with ~14 GB free; these preinstalled SDKs are ~30 GB more.
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/boost "$AGENT_TOOLSDIRECTORY" || true
+          sudo docker system prune -af >/dev/null || true
+          df -h /
+
+      - name: Buildx builder
+        # docker-container driver: needed for push-by-digest with SBOM + provenance, and it
+        # keeps the build cache the push step below reuses.
+        run: docker buildx create --name attackbox --driver docker-container --use --bootstrap
+
+      - name: Build (${{ matrix.flavor }}, ${{ matrix.arch }})
+        env:
+          FLAVOR: ${{ matrix.flavor }}
+          ARCH: ${{ matrix.arch }}
+          KALI_IMAGE: ${{ needs.base.outputs.kali }}
+          VERSION: ${{ needs.base.outputs.version }}
+        run: |
+          printf '%s\n' -f image/Containerfile --target "$FLAVOR" --platform "linux/$ARCH" \
+            --build-arg "KALI_IMAGE=$KALI_IMAGE" --build-arg "VERSION=$VERSION" \
+            --build-arg "REVISION=$GITHUB_SHA" \
+            --label "io.dotgibson.attackbox.base=$KALI_IMAGE" >"$RUNNER_TEMP/build-args"
+          mapfile -t args <"$RUNNER_TEMP/build-args"
+          docker buildx build "${args[@]}" --load -t attackbox:test .
+
+      - name: Smoke test
+        run: test/check-image.sh attackbox:test ${{ matrix.flavor }}
+
+      - name: Size
+        run: |
+          docker image ls attackbox:test --format '${{ matrix.flavor }}/${{ matrix.arch }}: {{.Size}}' | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Log in to GHCR
+        if: env.PUBLISH == 'true'
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Push by digest
+        id: push
+        if: env.PUBLISH == 'true'
+        # Same arguments as the tested build, so BuildKit serves every layer from cache: what
+        # is pushed is what was just smoke-tested, not a second, untested build.
+        run: |
+          mapfile -t args <"$RUNNER_TEMP/build-args"
+          docker buildx build "${args[@]}" \
+            --provenance=mode=max --sbom=true \
+            --output "type=image,name=$IMAGE,push-by-digest=true,name-canonical=true,push=true" \
+            --metadata-file "$RUNNER_TEMP/meta.json" .
+          digest="$(jq -r '."containerimage.digest"' "$RUNNER_TEMP/meta.json")"
+          [[ "$digest" == sha256:* ]] || { echo "::error::no digest in build metadata"; exit 1; }
+          echo "digest=$digest" >>"$GITHUB_OUTPUT"
+
+      - name: Record digest
+        if: env.PUBLISH == 'true'
+        run: |
+          mkdir -p digests
+          touch "digests/${DIGEST#sha256:}"
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: env.PUBLISH == 'true'
+        with:
+          name: digest-${{ matrix.flavor }}-${{ matrix.arch }}
+          path: digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: publish ${{ matrix.flavor }}
+    needs: [base, build]
+    if: needs.base.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # keyless cosign + provenance
+      attestations: write
+    strategy:
+      matrix:
+        flavor: [slim, full]
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: digest-${{ matrix.flavor }}-*
+          path: digests
+          merge-multiple: true
+
+      - name: Log in to GHCR
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Tags
+        id: tags
+        env:
+          FLAVOR: ${{ matrix.flavor }}
+          VERSION: ${{ needs.base.outputs.version }}
+          DATE: ${{ needs.base.outputs.date }}
+          TAGGED: ${{ needs.base.outputs.tagged }}
+        run: |
+          t=("$IMAGE:$FLAVOR" "$IMAGE:$FLAVOR-$DATE")
+          [[ "$TAGGED" == true ]] && t+=("$IMAGE:$FLAVOR-$VERSION")
+          [[ "$FLAVOR" == slim ]] && t+=("$IMAGE:latest")
+          printf '%s\n' "${t[@]}" >tags.txt
+          cat tags.txt
+
+      - name: Stitch the per-arch digests into one manifest list
+        id: manifest
+        run: |
+          args=()
+          while read -r t; do args+=(-t "$t"); done <tags.txt
+          # shellcheck disable=SC2046
+          docker buildx imagetools create "${args[@]}" $(printf "$IMAGE@sha256:%s " $(ls digests))
+          digest="$(docker buildx imagetools inspect "$(head -1 tags.txt)" --format '{{json .Manifest}}' | jq -r .digest)"
+          echo "digest=$digest" >>"$GITHUB_OUTPUT"
+          { echo "### ${{ matrix.flavor }}"; echo; echo "\`$IMAGE@$digest\`"; echo; sed 's/^/- /' tags.txt; } >>"$GITHUB_STEP_SUMMARY"
+
+      - name: Install cosign (pinned, checksum-verified)
+        run: |
+          url="https://github.com/sigstore/cosign/releases/download/$COSIGN_VERSION/cosign-linux-amd64"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/cosign" "$url"
+          echo "$COSIGN_SHA256  $RUNNER_TEMP/cosign" | sha256sum -c -
+          install -m 0755 "$RUNNER_TEMP/cosign" /usr/local/bin/cosign
+          cosign version
+
+      - name: Sign (cosign, keyless)
+        run: cosign sign --yes "$IMAGE@${{ steps.manifest.outputs.digest }}"
+
+      - name: Build provenance attestation
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.manifest.outputs.digest }}
+          push-to-registry: true

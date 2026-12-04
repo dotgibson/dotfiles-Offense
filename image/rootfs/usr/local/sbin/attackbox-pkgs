@@ -1,0 +1,13 @@
+#!/bin/sh
+# attackbox-pkgs <list> — print the apt names in <list>, honouring `# only:<id>[,<id>]`
+# against this box's /etc/os-release ID. Comments and blank lines are dropped.
+set -eu
+id="$(. /etc/os-release && echo "${ID:-}")"
+awk -v id="$id" '
+  { line = $0; only = "" }
+  match(line, /# *only:[a-z,]+/) { only = substr(line, RSTART, RLENGTH); sub(/# *only:/, "", only) }
+  { sub(/#.*/, "", line); gsub(/[ \t]+/, "", line) }
+  line == "" { next }
+  only != "" { n = split(only, ids, ","); ok = 0; for (i = 1; i <= n; i++) if (ids[i] == id) ok = 1; if (!ok) next }
+  { print line }
+' "$1"

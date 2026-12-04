@@ -24,7 +24,7 @@
 .DEFAULT_GOAL := help
 .PHONY: help lint check shellcheck markdown trap-guard test corpus-commands view-counts scope-guard report packages-check secrets \
         core-verify core-check core-sync core-lock companion-check companion-sync companion-integrity \
-        dry-run bootstrap-dry hooks
+        dry-run bootstrap-dry hooks image image-full image-test
 
 # A dotfiles-core CHECKOUT — core-verify delegates the vendored-tree comparison to Core's
 # own scripts/core-integrity.sh there, the same script CI runs. Defaults to a sibling
@@ -129,6 +129,30 @@ scope-guard: ## Do out-of-scope targets really stop nmap/nxc/ffuf/nuclei? (offli
 	@# a client's out-of-scope host. Unit tests prove the verdicts; the shell half runs the
 	@# real zsh wrappers against stub binaries and proves a refusal leaves them UNRUN.
 	@./test/check-scope-guard.sh
+
+## ── attack box image ───────────────────────────────────────────────────────────
+# ENGINE builds with docker buildx (or podman build). EXTRA_CA, when set, is a PEM bundle
+# handed to the build as the `extra_ca` secret for a TLS-inspecting proxy; it is removed
+# from the image before it ships. BASE overrides the Kali base, e.g. ubuntu:24.04 to test
+# the plumbing on a network where Kali's mirrors are unreachable.
+ENGINE ?= docker
+IMAGE_TAG ?= attackbox
+BASE ?=
+EXTRA_CA ?=
+IMAGE_ARGS = -f image/Containerfile $(if $(BASE),--build-arg KALI_IMAGE=$(BASE)) \
+             $(if $(EXTRA_CA),--secret id=extra_ca$(comma)src=$(EXTRA_CA)) \
+             --build-arg VERSION=$$(git describe --tags --always 2>/dev/null || echo dev) \
+             --build-arg REVISION=$$(git rev-parse HEAD 2>/dev/null || echo unknown)
+comma := ,
+
+image: ## Build the :slim attack box image locally (ENGINE, BASE, EXTRA_CA)
+	$(ENGINE) build $(IMAGE_ARGS) --target slim -t $(IMAGE_TAG):slim .
+
+image-full: ## Build the :full attack box image locally (several GB; same knobs)
+	$(ENGINE) build $(IMAGE_ARGS) --target full -t $(IMAGE_TAG):full .
+
+image-test: ## Smoke-test a built image: shell, scope guard, mkreport, tools (FLAVOR=slim|full)
+	ATTACKBOX_ENGINE=$(ENGINE) ./test/check-image.sh $(IMAGE_TAG):$(or $(FLAVOR),slim) $(or $(FLAVOR),slim)
 
 packages-check: ## Does every offensive-packages.txt name still resolve on Kali? (advisory)
 	@./test/check-packages.sh || true
