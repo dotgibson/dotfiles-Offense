@@ -17,6 +17,15 @@ release line.
 
 ## [Unreleased]
 
+### Changed
+
+- **`claude-routines.yml` is a short caller of dotfiles-core's reusable workflow.** It
+  schedules `/tool-scout`, `/doc-audit` and `/methodology-review` as before, but each job
+  now calls `claude-routines-call.yml@v7`, which owns the runner, the pinned Claude Code
+  version and the checkout. Each run's `--allowedTools` now comes from the routine's own
+  `allowed-tools:` frontmatter instead of a copy in the workflow. `/doc-audit` gains the
+  `check-view-counts.sh` permission its frontmatter always declared.
+
 ### Security
 
 - **Engagement scope guard.** `scope/scope.txt` was written first by
