@@ -535,6 +535,10 @@ bootstrap_wire_pre_loader() {
   # The structured red<->blue companion (the `htpx` browser + its entries/ tree).
   # Linked as a directory so htpx resolves entries/ relative to itself; run via `htpx`.
   [[ -d "$DOTFILES/offensive/companion" ]] && blib_link "$DOTFILES/offensive/companion" "$HOME/companion"
+  # The findings-to-report pipeline (`mkreport`). Linked as a DIRECTORY beside
+  # offensive/templates so mkreport.py resolves the finding template and the companion
+  # corpus relative to its real path in this checkout.
+  [[ -d "$DOTFILES/offensive/reporting" ]] && blib_link "$DOTFILES/offensive/reporting" "$CONFIG/offensive/reporting"
   return 0
 }
 

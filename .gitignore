@@ -101,3 +101,14 @@ core.[0-9]*
 Thumbs.db
 __pycache__/
 *.pyc
+
+# ── carve-out: mkreport's FICTIONAL example engagement ──────────────────────
+# offensive/reporting/example/ is the fixture the report pipeline's test builds
+# (test/check-report.sh). It must use mkengagement's real layout, so it trips the
+# scope/ report/ scope.txt blocks above. Re-include exactly those paths and nothing
+# else: the content is invented (RFC 5737 addresses, *.example names), and the
+# pipeline's build output stays ignored even here.
+!offensive/reporting/example/scope/
+!offensive/reporting/example/scope/scope.txt
+!offensive/reporting/example/report/
+offensive/reporting/example/report/build/

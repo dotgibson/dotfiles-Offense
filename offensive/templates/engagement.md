@@ -20,7 +20,7 @@ name that drifts here is a directory the backstop stops covering.
 - `exploit/` — PoCs gathered or adapted for this engagement
 - `notes.md` — running log (use the `note` command)
 - `notes/` — `logshell` session transcripts (`session-<stamp>.log`)
-- `report/` — deliverable + `finding.md` copies
+- `report/` — deliverable + `finding.md` copies; `mkreport` builds them into `report/build/`
 
 ## Quick status
 
@@ -32,7 +32,7 @@ name that drifts here is a directory the backstop stops covering.
 
 ## Key facts
 
-- Active engagement helpers: `eng`, `cde`, `note "..."`, `lhost`
+- Active engagement helpers: `eng`, `cde`, `note "..."`, `lhost`, `mkreport`
 - `$ENGAGEMENT` points at this directory. The helpers that write engagement data
   (`note`, `logshell`, `bhce`, `nmapsweep`) refuse to run inside a git work tree
   when it is unset — so a stray `note` can never land in the dotfiles repo.
