@@ -1,0 +1,9 @@
+# The MITRE ATT&CK Enterprise release every entries/*/*.md tag was last verified
+# against. scripts/attack-check.py reads it; .github/workflows/attack-release.yml bumps
+# it (and README's "currently **vNN …**" line) in the PR it opens when MITRE ships.
+# ci.yml asserts README agrees with this file, offline. Edit by hand only via
+# `scripts/attack-check.py --version X.Y --bump`. attack_released is the date the
+# MAJOR shipped (vNN.0) — what MITRE announces and what README quotes.
+attack_domain=enterprise-attack
+attack_version=20.1
+attack_released=2026-10-13

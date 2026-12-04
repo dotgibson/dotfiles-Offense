@@ -20,6 +20,30 @@ GitHub Release; `sync-fanout.yml` then opens the Offense sync PR.
 
 ## [Unreleased]
 
+## [v3.4.0] - 2026-12-04
+
+### Added
+
+- **The corpus is verified against ATT&CK v20.1, and stays current on its own.**
+  `attack.lock` records the Enterprise release the tags were last checked against, and
+  `scripts/attack-check.py` (stdlib Python) checks every entry against that release's STIX
+  bundle: unknown, revoked and deprecated IDs, a retired tactic, and an entry none of whose
+  techniques sit under its tactic. Given an older release it also lists renames, tactic moves
+  and new techniques. A new weekly `attack-release.yml` compares the lock with MITRE's newest
+  release and, when one ships, opens a PR that bumps the lock and README, retags each revoked
+  ID to its MITRE replacement in both halves of its pair, and lists what needs a human. It
+  never merges. `ci.yml` asserts, offline, that README's version line agrees with the lock.
+- **v19.2 → v20.1 changed none of the 78 technique IDs the corpus uses.** No renames,
+  revocations, deprecations or tactic moves; `T1573.002` got a content-only update. The new
+  v20 techniques are coverage candidates, the closest fit being `T1697` Steal Application
+  Specific Passwords for the Google Workspace and M365 slice.
+
+### Changed
+
+- **README's contact line no longer carries a personal email** (#148). Releasing this fans
+  the change out to `dotfiles-Offense`'s vendored `offensive/companion/README.md`, the last
+  place the address was published.
+
 ### Security
 
 - **CI refuses a `pull_request_target` trigger.** That trigger runs a fork's pull request
