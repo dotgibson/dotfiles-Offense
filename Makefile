@@ -22,7 +22,7 @@
 # Run `make` with no target for the list.
 # ──────────────────────────────────────────────────────────────────────────────
 .DEFAULT_GOAL := help
-.PHONY: help lint check shellcheck markdown trap-guard test corpus-commands view-counts scope-guard packages-check secrets \
+.PHONY: help lint check shellcheck markdown trap-guard test corpus-commands view-counts scope-guard report packages-check secrets \
         core-verify core-check core-sync core-lock companion-check companion-sync companion-integrity \
         dry-run bootstrap-dry hooks
 
@@ -97,6 +97,7 @@ test: ## Run the repo's behavioural checks
 	@./test/check-corpus-commands.sh --self-test
 	@./test/check-corpus-commands.sh
 	@./test/check-scope-guard.sh
+	@./test/check-report.sh
 	@echo "✓ tests pass"
 
 view-counts: ## Do the views still state the corpus's real red/blue/projected counts?
@@ -107,6 +108,13 @@ view-counts: ## Do the views still state the corpus's real red/blue/projected co
 	@# This is that caveat, executed. Semantic buckets (59 cloud, 13 C2, 7 Linux, 72/79,
 	@# the percentages) are NOT checked: nothing in the entries marks an entry "cloud".
 	@./test/check-view-counts.sh
+
+report: ## Does mkreport still build the example engagement correctly? (pandoc/PDF legs skip if absent)
+	@# Builds offensive/reporting/example/ and asserts on the report: severity order, htpx →
+	@# ATT&CK + paired-detection resolution, the Navigator layer, and that the validation
+	@# gate rejects an unfilled template. The pipeline reads the VENDORED corpus, so a
+	@# companion-sync that renames an entry the example cites fails here, not on a client.
+	@./test/check-report.sh
 
 corpus-commands: ## Does every command in the red corpus resolve to something? (offline)
 	@# 87 of the corpus' 106 red entries are unprojected, so gen-views --check (which

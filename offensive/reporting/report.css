@@ -1,0 +1,76 @@
+/* report.css — the look of mkreport's HTML, and of its PDF when the engine is
+   weasyprint or wkhtmltopdf (both render this same HTML). Light background on
+   purpose: a deliverable gets printed and pasted into client decks, so the fleet's
+   dark terminal palette stays in the terminal. */
+
+:root {
+  --ink: #1f2335;
+  --muted: #565f89;
+  --rule: #d5d8e3;
+  --accent: #2e5aac;
+  --code-bg: #f4f5f9;
+  --crit: #b3122e;
+  --high: #e0582b;
+  --med: #e0a12b;
+  --low: #3a7bd5;
+  --info: #7a8499;
+}
+
+@page {
+  size: A4;
+  margin: 22mm 18mm;
+  @bottom-center { content: "Confidential — page " counter(page) " of " counter(pages); font-size: 8pt; color: #565f89; }
+}
+
+html { font: 10.5pt/1.5 "Inter", "Helvetica Neue", Arial, sans-serif; color: var(--ink); background: #fff; }
+body { max-width: 52em; margin: 2em auto; padding: 0 1.5em; }
+
+header#title-block-header { border-bottom: 3px solid var(--accent); padding-bottom: 1em; margin-bottom: 2em; }
+header .title { font-size: 2.1em; margin: 0; color: var(--accent); }
+header .subtitle { font-size: 1.4em; margin: .2em 0; }
+header .author, header .date { color: var(--muted); margin: .1em 0; }
+
+h1 { color: var(--accent); border-bottom: 1px solid var(--rule); padding-bottom: .2em; margin-top: 2em; page-break-before: auto; }
+h2 { margin-top: 2em; page-break-after: avoid; }
+h3 { color: var(--muted); text-transform: uppercase; font-size: .85em; letter-spacing: .06em; margin-bottom: .3em; }
+h4 { margin-bottom: .2em; }
+/* Each finding starts a page; the first one shares the "Detailed findings" page. */
+h2[id^="f-"] { break-before: page; }
+h1#detailed-findings + h2 { break-before: auto; }
+table, pre { break-inside: avoid; }
+
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+table { border-collapse: collapse; width: 100%; margin: .8em 0; font-size: .95em; }
+th, td { border: 1px solid var(--rule); padding: .35em .6em; text-align: left; vertical-align: top; }
+thead th { background: var(--code-bg); }
+
+code { font: .9em "JetBrains Mono", "Fira Code", Menlo, monospace; background: var(--code-bg); padding: .05em .25em; border-radius: 3px; }
+pre { background: var(--code-bg); border-left: 3px solid var(--accent); padding: .7em 1em; overflow-x: auto; white-space: pre-wrap; word-break: break-word; }
+pre code { background: none; padding: 0; }
+/* pandoc's highlighter hangs each line on a 5em negative indent and forces
+   `white-space: pre`, which clips long commands off the PDF page. Wrap instead. */
+div.sourceCode { overflow: visible; margin: .8em 0; background: none; }
+pre.sourceCode, pre > code.sourceCode { white-space: pre-wrap !important; }
+pre > code.sourceCode > span { text-indent: 0 !important; padding-left: 0 !important; display: inline !important; }
+
+img { max-width: 100%; border: 1px solid var(--rule); }
+
+.sev { display: inline-block; padding: .05em .55em; border-radius: 3px; color: #fff; font-weight: 600; font-size: .85em; }
+.sev-critical { background: var(--crit); }
+.sev-high { background: var(--high); }
+.sev-medium { background: var(--med); color: var(--ink); }
+.sev-low { background: var(--low); }
+.sev-info { background: var(--info); }
+
+.confidential { border: 1px solid var(--rule); background: var(--code-bg); padding: .6em 1em; font-size: .9em; }
+.draft { border: 2px solid var(--crit); color: var(--crit); padding: .6em 1em; font-weight: 600; }
+
+nav#TOC { border: 1px solid var(--rule); padding: .5em 1.5em; margin-bottom: 2em; }
+nav#TOC > ul { padding-left: 1em; }
+
+@media print {
+  body { max-width: none; margin: 0; padding: 0; }
+  a { color: var(--ink); }
+}

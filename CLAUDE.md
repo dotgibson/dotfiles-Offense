@@ -92,6 +92,13 @@ paranoid `.gitignore` as backup.
 - `offensive/tmux/tmux-eng.sh` — fuzzy engagement-session switcher (the offensive twin of Core's `tmux-sesh.sh`), invoked by the `prefix + e` popup in `offensive/offensive.conf`
 - `PURPLE-TEAM.md` — defensive mirror of `hacktheplanet`: Splunk/Sentinel detections + Windows event-ID reference per attack (from TrustedSec's Actionable Purple Teaming, BH USA 2023)
 - `offensive/companion` — **a vendored `git subtree` of [dotgibson/htpx](https://github.com/dotgibson/htpx)** (provenance in `companion.lock`): the structured, ATT&CK-tagged, red↔blue-paired corpus (`entries/red|blue/*.md`) browsed with `htpx` (fzf: pick → preview attack beside its detection → fill `{{slots}}` → `clip`); dir symlinked to `~/companion`. **Same rule as `core/`: do not hand-edit the vendored tree** — it's overwritten on the next sync. Edit upstream in htpx, then run `scripts/sync-companion.sh` (pulls htpx `main` + bumps `companion.lock`; or do the `git subtree pull --prefix=offensive/companion <htpx> main --squash` + lock bump by hand). It's the **source of truth** for the paired slice; `gen-views.sh` generates the marked blocks in `hacktheplanet`/`PURPLE-TEAM.md` from the entries and `.github/workflows/companion.yml` drift-gates them (`hacktheplanet`/`PURPLE-TEAM.md` stay canonical for everything *outside* the markers)
+- `offensive/reporting/` — `mkreport.py`, the findings-to-report pipeline: an engagement's
+  `report/*.md` (copies of `templates/finding.md`) plus `scope/scope.txt` → Markdown, HTML,
+  PDF and an ATT&CK Navigator layer, with each finding's `htpx:` id resolved to its
+  techniques and paired blue detection. `example/` is a fictional engagement and the only
+  engagement-shaped tree the repo tracks (`.gitignore` carves out exactly its paths);
+  `test/check-report.sh` / `make report` builds it, so a companion-sync that renames an
+  entry it cites fails there
 - `install/offensive-packages.txt` — the apt list `--install` uses **on Kali only**
 - `install/corpus-commands.lst` — the classifier `test/check-corpus-commands.sh` reads for
   every red-corpus command the apt manifest cannot account for on its own (renamed

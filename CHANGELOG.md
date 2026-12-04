@@ -631,6 +631,22 @@ on every `companion-sync`, and the corpus is authoritative when they disagree.
 
 ### Added
 
+- **`mkreport`: findings to a finished pentest report.** `offensive/reporting/mkreport.py`
+  reads an engagement's `scope/scope.txt` and the `report/*.md` copies of
+  `templates/finding.md`, validates them, and writes a severity-ordered Markdown report,
+  self-contained HTML (pandoc), a PDF (weasyprint, wkhtmltopdf, typst or LaTeX) and an
+  ATT&CK Navigator layer to `report/build/`. The finding template gains two optional
+  fields: `ATT&CK:` and `htpx:`. Naming an htpx red entry pulls its tactic and techniques
+  and, through its `pair:`, the blue detection, which the report prints beside the
+  remediation. Unfilled template text, an unset severity, an unknown htpx id or a
+  malformed technique id stop the build (`--draft` overrides; `--check` validates only).
+  Stdlib-only Python. Bootstrap links the directory to `~/.config/offensive/reporting`
+  and `offensive.zsh` adds the `mkreport` helper.
+- **`test/check-report.sh` / `make report`** builds the fictional example engagement in
+  `offensive/reporting/example/` and asserts on the result, including that every htpx id
+  it cites still resolves in the vendored corpus. Part of `make test`, and a new `report`
+  job in `checks.yml` runs it with pandoc and weasyprint installed. `.gitignore` re-includes
+  exactly the example's `scope/` and `report/` paths.
 - **The README opens with a rendered terminal hero** (dotgibson/dotfiles-core#948).
   `assets/demo.gif` is filmed from `assets/demo.tape`, which dotfiles-core generates from
   one shared template for all nine OS and role repos — the same tour everywhere, plus the

@@ -1,0 +1,15 @@
+ENGAGEMENT : 20261201-example_corp
+CREATED    : 2026-12-01T08:00:00-05:00
+CLIENT     : Example Corp (fictional)
+AUTH REF   : SOW-2026-042 / ROE v1.2 signed 2026-11-24          # contract / ROE / authorization-letter reference
+WINDOW     : 2026-12-01 08:00 – 2026-12-05 18:00 EST          # permitted start–end (date + time + TZ)
+
+IN SCOPE   :          # hosts / CIDRs / domains / apps explicitly authorized
+  192.0.2.0/24
+  corp.example (Active Directory domain)
+
+OUT SCOPE  :          # explicitly off-limits — DO NOT TOUCH
+  198.51.100.0/24 (production payments)
+
+CONSTRAINTS: No denial of service; account lockout threshold is 5, keep sprays at 1 per 30 min          # no-DoS, business hours only, data-handling, etc.
+EMERGENCY  : SOC on-call (fictional) / team lead          # client contact + your team lead, for "stop" calls
