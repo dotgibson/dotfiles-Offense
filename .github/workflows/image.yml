@@ -30,6 +30,11 @@
 #       --certificate-oidc-issuer https://token.actions.githubusercontent.com
 #     gh attestation verify oci://ghcr.io/dotgibson/attackbox:slim --owner dotgibson
 #
+# NO THIRD-PARTY ACTIONS, by org policy: dotgibson allows only actions it or GitHub owns,
+# SHA-pinned (a docker/* or sigstore/* `uses:` fails the run at startup). So buildx, the
+# GHCR login and cosign are driven from the shell. buildx ships with the hosted runners'
+# docker; cosign is a release binary checked against a pinned SHA-256.
+#
 # The base is pinned to the kali-rolling DIGEST resolved at the start of each run, and that
 # digest is written into the image's labels, so every published image says exactly which
 # Kali snapshot it was built from.
@@ -66,6 +71,8 @@ permissions:
 env:
   IMAGE: ghcr.io/${{ github.repository_owner }}/attackbox
   KALI: docker.io/kalilinux/kali-rolling
+  COSIGN_VERSION: v3.1.6
+  COSIGN_SHA256: 318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6 # cosign-linux-amd64
   PUBLISH: ${{ github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.publish) }}
 
 jobs:
@@ -126,23 +133,24 @@ jobs:
           sudo docker system prune -af >/dev/null || true
           df -h /
 
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Buildx builder
+        # docker-container driver: needed for push-by-digest with SBOM + provenance, and it
+        # keeps the build cache the push step below reuses.
+        run: docker buildx create --name attackbox --driver docker-container --use --bootstrap
 
       - name: Build (${{ matrix.flavor }}, ${{ matrix.arch }})
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: image/Containerfile
-          target: ${{ matrix.flavor }}
-          platforms: linux/${{ matrix.arch }}
-          load: true
-          tags: attackbox:test
-          build-args: |
-            KALI_IMAGE=${{ needs.base.outputs.kali }}
-            VERSION=${{ needs.base.outputs.version }}
-            REVISION=${{ github.sha }}
-          labels: |
-            io.dotgibson.attackbox.base=${{ needs.base.outputs.kali }}
+        env:
+          FLAVOR: ${{ matrix.flavor }}
+          ARCH: ${{ matrix.arch }}
+          KALI_IMAGE: ${{ needs.base.outputs.kali }}
+          VERSION: ${{ needs.base.outputs.version }}
+        run: |
+          printf '%s\n' -f image/Containerfile --target "$FLAVOR" --platform "linux/$ARCH" \
+            --build-arg "KALI_IMAGE=$KALI_IMAGE" --build-arg "VERSION=$VERSION" \
+            --build-arg "REVISION=$GITHUB_SHA" \
+            --label "io.dotgibson.attackbox.base=$KALI_IMAGE" >"$RUNNER_TEMP/build-args"
+          mapfile -t args <"$RUNNER_TEMP/build-args"
+          docker buildx build "${args[@]}" --load -t attackbox:test .
 
       - name: Smoke test
         run: test/check-image.sh attackbox:test ${{ matrix.flavor }}
@@ -153,32 +161,24 @@ jobs:
 
       - name: Log in to GHCR
         if: env.PUBLISH == 'true'
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
 
       - name: Push by digest
         id: push
         if: env.PUBLISH == 'true'
-        # Same inputs as the tested build, so BuildKit serves every layer from cache: what
+        # Same arguments as the tested build, so BuildKit serves every layer from cache: what
         # is pushed is what was just smoke-tested, not a second, untested build.
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: image/Containerfile
-          target: ${{ matrix.flavor }}
-          platforms: linux/${{ matrix.arch }}
-          build-args: |
-            KALI_IMAGE=${{ needs.base.outputs.kali }}
-            VERSION=${{ needs.base.outputs.version }}
-            REVISION=${{ github.sha }}
-          labels: |
-            io.dotgibson.attackbox.base=${{ needs.base.outputs.kali }}
-          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
-          provenance: mode=max
-          sbom: true
+        run: |
+          mapfile -t args <"$RUNNER_TEMP/build-args"
+          docker buildx build "${args[@]}" \
+            --provenance=mode=max --sbom=true \
+            --output "type=image,name=$IMAGE,push-by-digest=true,name-canonical=true,push=true" \
+            --metadata-file "$RUNNER_TEMP/meta.json" .
+          digest="$(jq -r '."containerimage.digest"' "$RUNNER_TEMP/meta.json")"
+          [[ "$digest" == sha256:* ]] || { echo "::error::no digest in build metadata"; exit 1; }
+          echo "digest=$digest" >>"$GITHUB_OUTPUT"
 
       - name: Record digest
         if: env.PUBLISH == 'true'
@@ -216,13 +216,10 @@ jobs:
           path: digests
           merge-multiple: true
 
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Log in to GHCR
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
 
       - name: Tags
         id: tags
@@ -248,7 +245,13 @@ jobs:
           echo "digest=$digest" >>"$GITHUB_OUTPUT"
           { echo "### ${{ matrix.flavor }}"; echo; echo "\`$IMAGE@$digest\`"; echo; sed 's/^/- /' tags.txt; } >>"$GITHUB_STEP_SUMMARY"
 
-      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Install cosign (pinned, checksum-verified)
+        run: |
+          url="https://github.com/sigstore/cosign/releases/download/$COSIGN_VERSION/cosign-linux-amd64"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/cosign" "$url"
+          echo "$COSIGN_SHA256  $RUNNER_TEMP/cosign" | sha256sum -c -
+          install -m 0755 "$RUNNER_TEMP/cosign" /usr/local/bin/cosign
+          cosign version
 
       - name: Sign (cosign, keyless)
         run: cosign sign --yes "$IMAGE@${{ steps.manifest.outputs.digest }}"
