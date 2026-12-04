@@ -83,6 +83,7 @@ wider context.
 | `entries/red/*.md` | attacks (frontmatter + command template with `{{slots}}`) |
 | `entries/blue/*.md` | detections (frontmatter + SPL/KQL), paired back to a red entry |
 | `gen-views.sh` | renders entry-backed blocks into the flat views (`--check` drift-gates) |
+| `scripts/attack-check.py` | verifies every ATT&CK tag against the release in `attack.lock`; retags revoked IDs |
 
 ### Languages
 
@@ -132,11 +133,14 @@ Snowflake, Cloudflare, the npm + PyPI registries, and Slack.
 Scope is deliberately on-prem AD plus the cloud/SaaS/CI-CD control planes:
 **macOS endpoint technique coverage is out of scope**, not a backlog item.
 
-Tags track **live** ATT&CK rather than a pinned bundle — currently **v19 (April
-2026)**, which split Defense Evasion into Stealth (`TA0005`) and Defense
-Impairment (`TA0112`). The weekly corpus review re-verifies every technique ID
-against `attack.mitre.org` and flags anything revoked or renamed, so retags land
-as they happen. A representative slice:
+Tags track **live** ATT&CK rather than a frozen bundle — currently **v20 (October
+2026)**, recorded in [`attack.lock`](attack.lock). v19 split Defense Evasion into
+Stealth (`TA0005`) and Defense Impairment (`TA0112`); v20 changed none of the IDs the
+corpus uses. A weekly workflow checks MITRE for a new release and, when one ships,
+opens a PR that bumps the lock, retags any revoked technique to its replacement, and
+lists what still needs a human (`scripts/attack-check.py` does the work). The weekly
+corpus review still judges whether each tag is the *right* one. A representative
+slice:
 
 | Attack (red) | Detection (blue) | ATT&CK |
 | --- | --- | --- |
@@ -195,7 +199,7 @@ Distributed under the MIT License. See [`LICENSE`](LICENSE) for more information
 <!-- CONTACT -->
 ## Contact
 
-Garrett Allen - [@gerrrrt](https://x.com/gerrrrt) - <garrettallen2@gmail.com> - [LinkedIn](https://linkedin.com/in/garrettallen2)
+Garrett Allen - [@gerrrrt](https://x.com/gerrrrt) - [LinkedIn](https://linkedin.com/in/garrettallen2)
 
 Project Link: [dotgibson](https://github.com/dotgibson/)
 

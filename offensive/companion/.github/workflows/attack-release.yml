@@ -1,0 +1,169 @@
+# .github/workflows/attack-release.yml
+# ──────────────────────────────────────────────────────────────────────────────
+# Keep the corpus's ATT&CK tags on the current MITRE release, without a human having
+# to notice that MITRE shipped one.
+#
+# Weekly, this reads attack-stix-data's index for the newest Enterprise version and
+# compares it with attack.lock. Equal → a one-line summary, nothing else. Newer →
+# scripts/attack-check.py verifies every entry against the new bundle, diffs the
+# techniques the corpus uses against the locked one, retags any REVOKED ID to its
+# MITRE replacement (mechanical, applied to both halves of a pair so ci.yml's tag
+# agreement holds), bumps attack.lock + README's version line, and opens a PR whose
+# body is the report: what was retagged, what needs a human (deprecations, revocations
+# with no single successor, tactic moves), and the new techniques worth a pair.
+#
+# IT OPENS A PR, IT NEVER MERGES. ci.yml's offline gates still run on it, and the
+# weekly /corpus-review still owns the judgment of whether a tag is the RIGHT one.
+#
+# ── AUTH ────────────────────────────────────────────────────────────────────────
+# A PR opened with the built-in GITHUB_TOKEN does not trigger other workflows, so
+# ci.yml would sit unrun on it. When the fleet GitHub App is configured AND installed
+# on htpx, this mints an htpx-scoped token so CI runs normally. Without it, the PR is
+# still opened with GITHUB_TOKEN (needs Settings → Actions → "Allow GitHub Actions to
+# create and approve pull requests") and its body says to push an empty-diff rebase
+# or re-run CI by hand.
+# ──────────────────────────────────────────────────────────────────────────────
+name: attack-release
+
+on:
+  schedule:
+    # Mon 06:00 UTC: MITRE releases land mid-week, and this stays clear of the fleet's
+    # Tue–Thu routine cluster (Core Tue, Defense Wed, htpx's corpus-review Thu).
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Force a specific Enterprise version (e.g. 20.1); empty = newest"
+        required: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: attack-release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.repository_owner == 'dotgibson'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      HAS_APP_KEY: ${{ secrets.FLEET_APP_PRIVATE_KEY != '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Compare attack.lock with MITRE's newest release
+        id: cmp
+        env:
+          FORCE: ${{ github.event.inputs.version }}
+        run: |
+          set -euo pipefail
+          have="$(sed -n 's/^attack_version=//p' attack.lock)"
+          if [ -n "${FORCE:-}" ]; then
+            printf '%s' "$FORCE" | grep -qE '^[0-9]+\.[0-9]+$' \
+              || { echo "::error::version input must look like 20.1"; exit 1; }
+            want="$FORCE"
+          else
+            read -r want _ < <(python3 scripts/attack-check.py --latest)
+          fi
+          echo "have=$have" >> "$GITHUB_OUTPUT"
+          echo "want=$want" >> "$GITHUB_OUTPUT"
+          if [ "$have" = "$want" ]; then
+            echo "- ✅ corpus is on ATT&CK Enterprise v$have, the newest release" >> "$GITHUB_STEP_SUMMARY"
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "- 🆕 ATT&CK Enterprise v$want is out; corpus is on v$have" >> "$GITHUB_STEP_SUMMARY"
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Verify, retag revoked IDs, bump the lock
+        id: run
+        if: steps.cmp.outputs.new == 'true'
+        env:
+          HAVE: ${{ steps.cmp.outputs.have }}
+          WANT: ${{ steps.cmp.outputs.want }}
+        run: |
+          set -uo pipefail
+          # Exit 1 means "findings for a human" — still open the PR; the body lists them.
+          # The runner's default shell is `bash -e`, and `set -uo` does not turn -e off, so a
+          # bare call would kill the step on exit 1. Capture the status through an OR-list.
+          rc=0
+          python3 scripts/attack-check.py --version "$WANT" --since "$HAVE" \
+            --fix --bump --report "$RUNNER_TEMP/report.md" || rc=$?
+          [ "$rc" -le 1 ] || exit "$rc"
+          echo "judgment=$rc" >> "$GITHUB_OUTPUT"
+          python3 scripts/attack-check.py --check-readme || exit 1
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Mint an htpx-scoped App token (if the App is configured)
+        id: app
+        if: steps.cmp.outputs.new == 'true' && vars.FLEET_APP_CLIENT_ID != '' && env.HAS_APP_KEY == 'true'
+        continue-on-error: true   # App not installed on htpx → fall back to GITHUB_TOKEN
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.FLEET_APP_CLIENT_ID }}
+          private-key: ${{ secrets.FLEET_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: htpx
+
+      - name: Open the PR
+        if: steps.cmp.outputs.new == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
+          VIA_APP: ${{ steps.app.outputs.token != '' }}
+          HAVE: ${{ steps.cmp.outputs.have }}
+          WANT: ${{ steps.cmp.outputs.want }}
+          JUDGMENT: ${{ steps.run.outputs.judgment }}
+          GIT_CONFIG_COUNT: "3"
+          GIT_CONFIG_KEY_0: "url.https://x-access-token:${{ steps.app.outputs.token || github.token }}@github.com/.insteadOf"
+          GIT_CONFIG_VALUE_0: "https://github.com/"
+          GIT_CONFIG_KEY_1: "user.name"
+          GIT_CONFIG_VALUE_1: "htpx attack bot"
+          GIT_CONFIG_KEY_2: "user.email"
+          GIT_CONFIG_VALUE_2: "41898282+github-actions[bot]@users.noreply.github.com"
+        run: |
+          set -euo pipefail
+          branch="chore/attack-v${WANT}"
+          # One branch per release. If it already exists, an earlier run proposed this
+          # release and a human may have pushed fixes onto it (the "needs a human" items):
+          # leave it alone rather than overwrite their work. Delete the branch to re-propose.
+          if gh api "repos/${GITHUB_REPOSITORY}/branches/${branch}" --silent 2>/dev/null; then
+            echo "- ⏭️ \`${branch}\` already exists; leaving it and its PR untouched" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git checkout -B "$branch"
+          git add attack.lock README.md entries
+          git commit -m "chore(attack): verify corpus tags against ATT&CK v${WANT}" \
+            -m "Automated by attack-release.yml: v${HAVE} -> v${WANT}. See the PR body for the report."
+          # Plain push: the branch is new, so a race with another writer fails here instead
+          # of overwriting anything.
+          git push "https://github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/${branch}"
+
+          body="$RUNNER_TEMP/body.md"
+          {
+            printf 'MITRE shipped **ATT&CK Enterprise v%s**; the corpus was verified against v%s.\n\n' "$WANT" "$HAVE"
+            printf 'This PR bumps `attack.lock` and README'"'"'s version line, and retags every revoked\n'
+            printf 'technique to its MITRE replacement in both halves of its pair.\n\n'
+            if [ "${JUDGMENT:-0}" = 1 ]; then
+              printf '> [!WARNING]\n> **Some findings need a human** (see "Needs a human" below). Fix them on this\n'
+              printf '> branch before merging; `scripts/attack-check.py --version %s` re-runs the check.\n\n' "$WANT"
+            fi
+            cat "$RUNNER_TEMP/report.md"
+            printf '\n### Before merging\n\n'
+            printf -- '- [ ] Add a `CHANGELOG.md` `[Unreleased]` line for the retag\n'
+            printf -- '- [ ] Skim renamed techniques in entry prose\n'
+            if [ "$VIA_APP" != true ]; then
+              printf -- '- [ ] CI did not run automatically (opened with GITHUB_TOKEN): push to this branch or re-run `ci`\n'
+            fi
+            printf '\nOpened by `attack-release.yml`. It never merges.\n'
+          } > "$body"
+
+          base="$(gh api "repos/${GITHUB_REPOSITORY}" --jq .default_branch)"
+          url="$(gh api -X POST "repos/${GITHUB_REPOSITORY}/pulls" \
+            -f title="chore(attack): move corpus tags to ATT&CK v${WANT}" \
+            -f head="$branch" -f base="$base" -F "body=@${body}" --jq .html_url)"
+          echo "- 🚀 opened $url" >> "$GITHUB_STEP_SUMMARY"
