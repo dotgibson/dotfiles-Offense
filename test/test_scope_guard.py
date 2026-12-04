@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # test/test_scope_guard.py — unit tests for offensive/scopeguard/scope-guard.py.
-# Run via test/check-scope-guard.sh (or: python3 -m unittest test/test_scope_guard.py).
+# Run via test/check-scope-guard.sh (or: python3 test/test_scope_guard.py). Run it as a
+# SCRIPT, not `-m unittest test/...`: on Python 3.14 the path maps to `test.test_scope_guard`,
+# and the stdlib `test` package shadows this directory.
 #
 # The cases are grouped by the promise they hold the guard to: the scope file parses the
 # way mkengagement writes it, in-scope targets pass, everything else refuses, and every

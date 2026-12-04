@@ -25,7 +25,7 @@ fail=0
 if [[ "$want" == all || "$want" == --unit ]]; then
   echo ":: scope guard — unit tests"
   unit_rc=0
-  unit_out="$(python3 -m unittest "$ROOT/test/test_scope_guard.py" 2>&1)" || unit_rc=$?
+  unit_out="$(python3 "$ROOT/test/test_scope_guard.py" 2>&1)" || unit_rc=$?
   if ((unit_rc)); then printf '%s\n' "$unit_out" >&2; fail=1; else printf '%s\n' "$unit_out" | tail -n 3; fi
 fi
 
