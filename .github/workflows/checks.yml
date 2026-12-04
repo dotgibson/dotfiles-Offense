@@ -285,3 +285,23 @@ jobs:
               exit 1
               ;;
           esac
+
+  report:
+    name: report pipeline (mkreport)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # pandoc + weasyprint from the runner's apt so the HTML and PDF legs run here rather
+      # than skipping. mkreport itself is stdlib-only Python; these are its two external
+      # renderers, and the same two a Kali box gets from `apt install pandoc weasyprint`.
+      - name: Install pandoc and weasyprint
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends pandoc weasyprint >/dev/null
+
+      - name: Build the example engagement and assert on the report
+        run: ./test/check-report.sh

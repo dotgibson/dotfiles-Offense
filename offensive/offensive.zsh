@@ -220,6 +220,14 @@ _ref_open() {
 # $0 stays the real script path (htpx re-execs itself for the fzf preview).
 [[ -x "$HOME/companion/htpx" ]] && htpx() { "$HOME/companion/htpx" "$@"; }
 
+# The deliverable: turn $ENGAGEMENT/report/*.md (copies of templates/finding.md) into
+# a report — Markdown, self-contained HTML, PDF and an ATT&CK Navigator layer — under
+# report/build/. A finding's `htpx:` field pulls its ATT&CK ids and paired detection
+# from the companion. `mkreport --check` validates without writing; see
+# offensive/reporting/README.md. Reads the active engagement unless given a path.
+[[ -f "${XDG_CONFIG_HOME:-$HOME/.config}/offensive/reporting/mkreport.py" ]] &&
+  mkreport() { python3 "${XDG_CONFIG_HOME:-$HOME/.config}/offensive/reporting/mkreport.py" "$@"; }
+
 # ── nmap: a sane default sweep that writes all-formats output into the cwd ────
 # Usage: nmapsweep <target/CIDR>   → ./nmap/<target>.{nmap,gnmap,xml}
 # Intentionally conservative defaults; tune per engagement & ROE.

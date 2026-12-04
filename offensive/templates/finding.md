@@ -3,6 +3,8 @@
 - **Severity:** Critical / High / Medium / Low / Info
 - **Affected asset(s):**
 - **Status:** Open / Remediated / Accepted risk
+- **ATT&CK:** `<T1558.003, … — optional when htpx is set>`
+- **htpx:** `<red entry id, e.g. kerberoast-getuserspns — pulls ATT&CK + the paired detection>`
 
 ## Summary
 
