@@ -121,6 +121,19 @@ C2 isn't reachable from your LAN until you enable **mirrored networking** in the
 _Windows-side_ `%UserProfile%\.wslconfig` (`networkingMode=mirrored`, Win11 22H2+) —
 **not** `/etc/wsl.conf`. The example file lives in `dotfiles-Debian/wsl/`.
 
+### Or skip the install: the attack box image
+
+The whole stack (Kali + `dotfiles-Debian` + this layer, wired) is published as a
+signed multi-arch image, `ghcr.io/dotgibson/attackbox`, in a `slim` and a `full`
+tag. One command on a Mac, WSL or any Linux host:
+
+```sh
+docker run --rm -it -v ~/engagements:/home/op/engagements ghcr.io/dotgibson/attackbox:slim
+```
+
+The `attackbox` launcher, distrobox use, the tags and how each image is verified are
+in [`image/README.md`](image/README.md).
+
 ### Installation
 
 ```sh
@@ -160,6 +173,8 @@ first and a machine override still wins:
 - `PURPLE-TEAM.md` — the defensive mirror of `hacktheplanet` (Splunk/Sentinel)
 - `install/tools.lst` — the host-tool probe list; `install/offensive-packages.txt` —
   the apt list `--install` uses **on Kali only**
+- `image/` — the attack box image: `Containerfile`, the `attackbox` launcher, and
+  the slim tag's package list
 - `core/` — vendored from `dotfiles-core` (read-only here; edit upstream)
 
 The tradecraft — the phase → ATT&CK → tool map, the OPSEC hygiene, and the tools

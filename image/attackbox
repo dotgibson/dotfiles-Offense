@@ -1,0 +1,159 @@
+#!/usr/bin/env bash
+# attackbox — start (or rejoin) the dotgibson attack box on any host with docker or podman.
+# ──────────────────────────────────────────────────────────────────────────────
+# Runs on macOS's stock bash 3.2 as well as Linux and WSL, so: no mapfile, no
+# associative arrays, no ${var,,}.
+#
+#   attackbox                    shell in the box (starts it, or joins the running one)
+#   attackbox --full             the same, on the :full image
+#   attackbox --vpn              add NET_ADMIN + /dev/net/tun so openvpn / wg-quick work
+#   attackbox --host-net         share the host's network (Linux; Docker Desktop 4.34+)
+#   attackbox -p 4444 -p 8000    publish listener ports (the default bridge network)
+#   attackbox -- <cmd …>         run one command instead of a shell
+#   attackbox pull|update        fetch the current image
+#   attackbox stop               stop the running box (engagement data is on the host)
+#   attackbox status             is it running, and which image
+#
+# Install it from the image itself (no clone needed):
+#   docker run --rm ghcr.io/dotgibson/attackbox:slim \
+#     cat /opt/dotgibson/dotfiles-Offense/image/attackbox > ~/.local/bin/attackbox
+#   chmod +x ~/.local/bin/attackbox
+#
+# Environment:
+#   ATTACKBOX_IMAGE   default ghcr.io/dotgibson/attackbox
+#   ATTACKBOX_TAG     default slim            (--full sets full)
+#   ATTACKBOX_ENGINE  default docker, else podman
+#   ATTACKBOX_DATA    default ~/engagements   → /home/op/engagements (read-write)
+#   ATTACKBOX_VPN     default ~/.config/attackbox/vpn → /home/op/vpn (read-only, if present)
+#   ATTACKBOX_NAME    default attackbox       (container name; run two with different names)
+# ──────────────────────────────────────────────────────────────────────────────
+set -euo pipefail
+
+image="${ATTACKBOX_IMAGE:-ghcr.io/dotgibson/attackbox}"
+tag="${ATTACKBOX_TAG:-slim}"
+name="${ATTACKBOX_NAME:-attackbox}"
+data="${ATTACKBOX_DATA:-$HOME/engagements}"
+vpn_dir="${ATTACKBOX_VPN:-${XDG_CONFIG_HOME:-$HOME/.config}/attackbox/vpn}"
+op_home=/home/op
+
+die() {
+  printf 'attackbox: %s\n' "$*" >&2
+  exit 1
+}
+usage() { awk 'NR == 1 { next } /^# ──/ { if (++rule == 2) exit; next } { sub(/^# ?/, ""); print }' "$0"; }
+
+engine="${ATTACKBOX_ENGINE:-}"
+if [[ -z "$engine" ]]; then
+  if command -v docker >/dev/null 2>&1; then
+    engine=docker
+  elif command -v podman >/dev/null 2>&1; then
+    engine=podman
+  else
+    die "needs docker or podman on PATH"
+  fi
+fi
+
+running() { [[ "$("$engine" inspect -f '{{.State.Running}}' "$name" 2>/dev/null || true)" == true ]]; }
+
+case "${1:-}" in
+pull | update)
+  shift
+  [[ "${1:-}" == --full || "${1:-}" == full ]] && tag=full
+  exec "$engine" pull "$image:$tag"
+  ;;
+stop)
+  running || die "no box named '$name' is running"
+  exec "$engine" stop "$name"
+  ;;
+status)
+  if running; then
+    "$engine" inspect -f '{{.Name}} running · {{.Config.Image}} · up since {{.State.StartedAt}}' "$name"
+  else
+    echo "attackbox: '$name' is not running"
+  fi
+  exit 0
+  ;;
+-h | --help | help)
+  usage
+  exit 0
+  ;;
+esac
+
+vpn=0 hostnet=0
+ports=()
+while (($#)); do
+  case "$1" in
+  --full) tag=full ;;
+  --slim) tag=slim ;;
+  --vpn) vpn=1 ;;
+  --host-net) hostnet=1 ;;
+  -p | --publish)
+    [[ $# -ge 2 ]] || die "$1 needs a port"
+    ports+=("$2")
+    shift
+    ;;
+  --)
+    shift
+    break
+    ;;
+  *) die "unknown option '$1' (try: attackbox --help)" ;;
+  esac
+  shift
+done
+
+tty_flags=(-i)
+[[ -t 0 && -t 1 ]] && tty_flags=(-it)
+
+# Already running: join it. A second terminal lands in the same tmux `main` session,
+# which is the point — one box, many panes. Run flags only apply at start, so say so.
+if running; then
+  if ((vpn || hostnet)) || ((${#ports[@]})); then
+    echo "attackbox: '$name' is already running; --vpn/--host-net/-p apply only when it starts (attackbox stop first)" >&2
+  fi
+  if (($#)); then
+    exec "$engine" exec "${tty_flags[@]}" "$name" /usr/local/bin/attackbox-entry "$@"
+  fi
+  exec "$engine" exec "${tty_flags[@]}" "$name" /usr/local/bin/attackbox-entry zsh -l
+fi
+
+mkdir -p "$data"
+args=(run --rm "${tty_flags[@]}" --name "$name" --hostname "$name" --init
+  -e "TZ=${TZ:-$(cat /etc/timezone 2>/dev/null || echo Etc/UTC)}"
+  -v "$data:$op_home/engagements"
+  # Shell history and other XDG state outlive the --rm container. Deliberately NOT
+  # ~/.local/share: that holds the pre-restored plugins, and a volume would hide them.
+  -v "$name-state:$op_home/.local/state")
+[[ -d "$vpn_dir" ]] && args+=(-v "$vpn_dir:$op_home/vpn:ro")
+
+# Ownership of the engagements mount. Rootless podman can map the host user straight onto
+# the image's uid 1000; Docker Desktop (macOS/Windows) translates ownership itself; rootful
+# docker on Linux cannot, so warn when the uids differ rather than write root-owned loot.
+if [[ "$engine" == podman ]]; then
+  args+=("--userns=keep-id:uid=1000,gid=1000")
+elif [[ "$(uname -s)" == Linux && "$(id -u)" != 1000 ]] && ! "$engine" info 2>/dev/null | grep -qi 'docker desktop'; then
+  echo "attackbox: your uid is $(id -u), the box's operator is 1000 — files in $data may be unwritable." >&2
+  echo "           podman (rootless) maps this automatically: ATTACKBOX_ENGINE=podman attackbox" >&2
+fi
+
+# Raw sockets for nmap SYN/OS scans. Docker grants NET_RAW by default, podman does not.
+args+=(--cap-add NET_RAW)
+if ((vpn)); then
+  # Scoped to the container's own network namespace: it can add routes and a tun device
+  # for itself, not touch the host's.
+  # IPv6 back on inside the box: lab VPNs (HTB among them) push IPv6 routes, and openvpn
+  # fails the connect when the container's default disable_ipv6=1 refuses them.
+  # Skipped on a Linux host whose kernel has no IPv6 at all, where the sysctl does not exist.
+  args+=(--cap-add NET_ADMIN --device /dev/net/tun)
+  if [[ "$(uname -s)" != Linux || -d /proc/sys/net/ipv6 ]]; then
+    args+=(--sysctl net.ipv6.conf.all.disable_ipv6=0)
+  fi
+fi
+if ((hostnet)); then
+  args+=(--network host)
+else
+  for p in ${ports[@]+"${ports[@]}"}; do args+=(-p "$p:$p"); done
+fi
+
+args+=("$image:$tag")
+(($#)) && args+=("$@")
+exec "$engine" "${args[@]}"

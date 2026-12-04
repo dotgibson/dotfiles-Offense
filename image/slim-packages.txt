@@ -1,0 +1,33 @@
+# image/slim-packages.txt — the workstation kit that :slim adds on top of the OS layer.
+# ──────────────────────────────────────────────────────────────────────────────
+# Read by the `slim` stage of image/Containerfile. One apt name per line; `#` comments.
+# A line tagged `# only:kali` is skipped on any other base (the Ubuntu/Debian stand-in
+# the Containerfile accepts for plumbing tests) — the same convention as
+# dotfiles-Debian's install/packages.txt.
+#
+# The bar: what an operator needs BEFORE the first offensive tool — writing the report,
+# getting onto the lab or client VPN, and the scope guard's most-used wrapped binary.
+# Everything else offensive is :full (install/offensive-packages.txt via --install).
+# ──────────────────────────────────────────────────────────────────────────────
+
+# ── reporting: mkreport's HTML + PDF legs ────────────────────────────────────────
+pandoc
+weasyprint              # first PDF engine mkreport tries
+fonts-dejavu-core       # a font weasyprint can always find
+
+# ── getting on the network ──────────────────────────────────────────────────────
+openvpn                 # HTB / OffSec / client VPNs (run with --cap-add NET_ADMIN + /dev/net/tun)
+wireguard-tools
+openresolv              # only:kali — wg-quick's DNS= needs a resolvconf
+proxychains4
+socat
+
+# ── first look ──────────────────────────────────────────────────────────────────
+nmap                    # wrapped by the scope guard
+ncat
+netcat-openbsd
+dnsutils                # dig / nslookup
+
+# ── the role layer's own runtime ────────────────────────────────────────────────
+python3                 # scope-guard.py, mkreport.py, hethttp
+pipx                    # bootstrap --install's apt-absent tools (ROADtools)

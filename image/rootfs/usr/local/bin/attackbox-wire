@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# attackbox-wire — wire the dotgibson shell into the CURRENT $HOME from the copies baked
+# into this image (/opt/dotgibson). Links only; installs nothing.
+#
+# The image's own operator (`op`) is wired at build time. This exists for the other way
+# of running it: distrobox (and toolbox), which create a user matching the HOST user and
+# mount a home the image never saw. Point distrobox at a dedicated home so this does not
+# write into your real one:
+#
+#   distrobox create --name attackbox --image ghcr.io/dotgibson/attackbox:slim \
+#     --home ~/.local/share/attackbox-home
+#   distrobox enter attackbox -- attackbox-wire
+set -euo pipefail
+
+root=/opt/dotgibson
+# Refuse to rewire a home that belongs to the host. Two signs, either is enough:
+#   - a ~/.zshrc without the "dotfiles-managed" marker Core's loader writes (someone
+#     else's shell config), or
+#   - dotfiles links that resolve OUTSIDE /opt/dotgibson (a host checkout of the fleet,
+#     which these links would replace with paths the host cannot see).
+_host_home() {
+  if [[ -f "$HOME/.zshrc" ]] && ! grep -q 'dotfiles-managed' "$HOME/.zshrc"; then
+    return 0
+  fi
+  local l t
+  while IFS= read -r l; do
+    t="$(readlink "$l")"
+    [[ "$t" == *dotfiles* && "$t" != "$root"/* ]] && return 0
+  done < <(find "$HOME" "$HOME/.config" -maxdepth 2 -type l 2>/dev/null)
+  return 1
+}
+if [[ "${1:-}" != --force ]] && _host_home; then
+  echo "attackbox-wire: $HOME looks like your real host home, not the container's own." >&2
+  echo "  The links would point into /opt/dotgibson, which exists only inside this" >&2
+  echo "  container, and break your host shell. Recreate the box with" >&2
+  echo "  'distrobox create --home <dir>', or pass --force if this home is the container's." >&2
+  exit 1
+fi
+
+"$root/dotfiles-Debian/bootstrap.sh" --links-only
+"$root/dotfiles-Offense/bootstrap.sh" --links-only
+mkdir -p "$HOME/engagements"
+echo "attackbox-wire: done — start a new shell: exec zsh -l"

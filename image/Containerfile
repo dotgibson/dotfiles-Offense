@@ -1,0 +1,152 @@
+# syntax=docker/dockerfile:1.7
+# dotfiles-Offense/image/Containerfile — the ready-made attack box.
+# ──────────────────────────────────────────────────────────────────────────────
+# One OCI image, two tags, built from the same three layers every bare-metal box gets:
+#
+#   kalilinux/kali-rolling            the distro
+#   + dotfiles-Debian  (OS-native)    apt base list, Core modern-CLI stack, zsh as login shell
+#   + dotfiles-Offense (Role)         this repo: references, scope guard, mkreport, helpers
+#     └ core/ (vendored dotfiles-core) zsh/tmux/nvim/git, linked by both bootstraps
+#
+# Targets:
+#   slim   the operator workstation: shell, cheatsheets, htpx, scope guard, mkreport with
+#          its PDF toolchain, VPN clients and a small recon kit. Fast to pull on a laptop.
+#   full   slim + `bootstrap.sh --install`, i.e. install/offensive-packages.txt.
+#
+# NOTHING HERE IS A SECOND INSTALLER. Both stages call the repos' own bootstraps, so the
+# image can never drift from what `./bootstrap.sh` does on a real box — and every CI build
+# of this file is an end-to-end test of both bootstraps in a clean Kali.
+#
+# Build (from the repo root; the build context is the whole repo):
+#   docker buildx build -f image/Containerfile --target slim -t attackbox:slim .
+#   docker buildx build -f image/Containerfile --target full -t attackbox:full .
+#
+# Behind a TLS-inspecting proxy, hand the build the proxy's CA bundle as a secret. It is
+# trusted for the build only and removed from the final image's trust store:
+#   docker buildx build --secret id=extra_ca,src=/path/to/ca.pem ...
+# ──────────────────────────────────────────────────────────────────────────────
+
+# Pin by digest in CI (the workflow passes the digest it resolved), float locally.
+ARG KALI_IMAGE=docker.io/kalilinux/kali-rolling:latest
+# The OS-native layer is fetched at a RELEASED tag, never main — the same rule Core's
+# fan-out follows. Renovate-style bumps change this one line.
+ARG DEBIAN_REPO=https://github.com/dotgibson/dotfiles-Debian.git
+ARG DEBIAN_REF=v0.1.64
+ARG OP_USER=op
+ARG OP_UID=1000
+
+# ── base: Kali + an unprivileged operator with sudo ──────────────────────────────
+FROM ${KALI_IMAGE} AS base
+# pipefail: a list reader that fails must fail the layer, not feed apt an empty list.
+# SHELL is image config, so every stage built FROM this one inherits it.
+SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
+ARG OP_USER
+ARG OP_UID
+ENV DEBIAN_FRONTEND=noninteractive \
+    LANG=C.UTF-8 \
+    LC_ALL=C.UTF-8 \
+    TZ=Etc/UTC
+# Build-only: point Python's TLS at the system store (pip/pipx otherwise use certifi and
+# never see a build CA). ARG, not ENV, so it does not persist into the image config.
+ARG PIP_CERT=/etc/ssl/certs/ca-certificates.crt
+ARG REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt
+ARG SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
+
+COPY image/rootfs/usr/local/ /usr/local/
+# apt-https: install ca-certificates, then move every Kali source to HTTPS. Signatures
+# already protect the packages; HTTPS keeps the package LIST private on a hostile network.
+RUN --mount=type=secret,id=extra_ca \
+    /usr/local/sbin/attackbox-apt-https \
+ && apt-get install -y --no-install-recommends \
+      sudo git curl zsh locales tzdata less procps iproute2 iputils-ping \
+ # A base that already owns the uid (ubuntu:24.04's `ubuntu`) gives it up to the operator.
+ && { u="$(getent passwd "${OP_UID}" | cut -d: -f1)"; [ -z "$u" ] || userdel --remove "$u" 2>/dev/null || userdel "$u"; } \
+ && useradd --create-home --uid "${OP_UID}" --shell /usr/bin/zsh "${OP_USER}" \
+ && printf '%s ALL=(ALL) NOPASSWD:ALL\n' "${OP_USER}" > "/etc/sudoers.d/90-${OP_USER}" \
+ && chmod 0440 "/etc/sudoers.d/90-${OP_USER}" \
+ # Proxies and CA paths survive sudo, so `sudo apt` works on a corporate network too.
+ && printf 'Defaults env_keep += "http_proxy https_proxy no_proxy HTTP_PROXY HTTPS_PROXY NO_PROXY"\n' \
+      > /etc/sudoers.d/10-proxy-env \
+ && chmod 0440 /etc/sudoers.d/10-proxy-env \
+ && install -d -o "${OP_UID}" -g "${OP_UID}" /opt/dotgibson \
+ && /usr/local/sbin/attackbox-slim-apt
+
+# ── os: the OS-native layer (dotfiles-Debian, which treats ID=kali as first-class) ─
+FROM base AS os
+ARG DEBIAN_REPO
+ARG DEBIAN_REF
+ARG OP_USER
+ARG PIP_CERT
+ARG REQUESTS_CA_BUNDLE
+ARG SSL_CERT_FILE
+ADD --keep-git-dir=false --chown=${OP_USER} "${DEBIAN_REPO}#${DEBIAN_REF}" /opt/dotgibson/dotfiles-Debian
+USER ${OP_USER}
+WORKDIR /home/${OP_USER}
+# --no-upgrade: the base image is rolling and rebuilt weekly; a full-upgrade inside one
+# layer only makes the layer bigger. --no-unattended: a container has no timers to run it.
+RUN --mount=type=secret,id=extra_ca,uid=0 \
+    sudo /usr/local/sbin/attackbox-build-ca on \
+ && /opt/dotgibson/dotfiles-Debian/bootstrap.sh --no-upgrade --no-unattended \
+ && sudo /usr/local/sbin/attackbox-slim-apt
+
+# ── slim: + the offensive role layer, wired, plus the workstation kit ─────────────
+FROM os AS slim
+ARG OP_USER
+ARG PIP_CERT
+ARG REQUESTS_CA_BUNDLE
+ARG SSL_CERT_FILE
+COPY --chown=${OP_USER} . /opt/dotgibson/dotfiles-Offense
+# The workstation kit (image/slim-packages.txt): what mkreport needs for HTML/PDF, the VPN
+# clients every lab and engagement starts with, and the scope guard's most-used wrapped
+# binary. Everything else offensive lives in `full`.
+RUN --mount=type=secret,id=extra_ca,uid=0 \
+    sudo /usr/local/sbin/attackbox-build-ca on \
+ && sudo apt-get update \
+ && /usr/local/sbin/attackbox-pkgs /opt/dotgibson/dotfiles-Offense/image/slim-packages.txt \
+      | xargs -r sudo apt-get install -y --no-install-recommends \
+ && /opt/dotgibson/dotfiles-Offense/bootstrap.sh --no-check \
+ # Pre-warm what Core fetches lazily on first use, so the image works OFFLINE from the
+ # first prompt (an isolated lab, an air-gapped client network): the pinned zsh plugins
+ # install on the first interactive shell, and lazy.nvim restores to lazy-lock.json.
+ # zsh must succeed; nvim is best-effort (on a non-Kali stand-in base it is absent).
+ && DOTFILES_NO_AUTOTMUX=1 zsh -lic 'exit 0' \
+ && { ! command -v nvim >/dev/null || nvim --headless '+Lazy! restore' +qa \
+      || echo 'warn: nvim plugin restore failed; it will retry on first launch' >&2; } \
+ && mkdir -p "$HOME/engagements" "$HOME/vpn" \
+ && sudo /usr/local/sbin/attackbox-slim-apt \
+ && sudo /usr/local/sbin/attackbox-build-ca off
+
+ARG VERSION=dev
+ARG REVISION=unknown
+RUN printf '%s (%s)\n' "${VERSION}" "${REVISION}" | sudo tee /etc/attackbox-release >/dev/null
+LABEL org.opencontainers.image.title="dotgibson attack box (slim)" \
+      org.opencontainers.image.description="Kali + dotfiles-Debian + dotfiles-Offense: the dotgibson operator shell, references, scope guard and report pipeline" \
+      org.opencontainers.image.source="https://github.com/dotgibson/dotfiles-Offense" \
+      org.opencontainers.image.documentation="https://github.com/dotgibson/dotfiles-Offense/blob/main/image/README.md" \
+      org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.revision="${REVISION}" \
+      io.dotgibson.attackbox.flavor="slim"
+ENV ATTACKBOX=slim \
+    DOTFILES_OFFENSE=/opt/dotgibson/dotfiles-Offense
+VOLUME ["/home/${OP_USER}/engagements"]
+ENTRYPOINT ["/usr/local/bin/attackbox-entry"]
+CMD ["zsh", "-l"]
+
+# ── full: + the whole offensive tool stack, through the same bootstrap ────────────
+FROM slim AS full
+ARG PIP_CERT
+ARG REQUESTS_CA_BUNDLE
+ARG SSL_CERT_FILE
+# --install on Kali = apt install/offensive-packages.txt + the apt-absent pipx tools.
+# --strict is deliberately NOT passed: Kali rolling drops or renames a package every few
+# weeks, and the bootstrap already reports each miss. The smoke test (test/check-image.sh)
+# is the gate on the tools the role layer actually calls.
+RUN --mount=type=secret,id=extra_ca,uid=0 \
+    sudo /usr/local/sbin/attackbox-build-ca on \
+ && /opt/dotgibson/dotfiles-Offense/bootstrap.sh --install \
+ && sudo /usr/local/sbin/attackbox-slim-apt \
+ && sudo /usr/local/sbin/attackbox-build-ca off
+LABEL org.opencontainers.image.title="dotgibson attack box (full)" \
+      io.dotgibson.attackbox.flavor="full"
+ENV ATTACKBOX=full

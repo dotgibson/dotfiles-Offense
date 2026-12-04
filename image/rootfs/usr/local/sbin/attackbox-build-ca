@@ -1,0 +1,36 @@
+#!/bin/sh
+# attackbox-build-ca on|off — trust a build-time CA (a TLS-inspecting proxy's) for the
+# duration of an image build, and take it back out before the image ships.
+#
+#   on   if the BuildKit secret `extra_ca` is mounted, add it to the system store and
+#        tell apt to use that store. A no-op without the secret (the normal CI build).
+#   off  remove it again and rebuild the store, so a published image trusts exactly the
+#        Debian/Kali roots and nothing a build host happened to need.
+#
+# Safe to run either way any number of times. Root only (called through sudo).
+set -eu
+secret=/run/secrets/extra_ca
+destdir=/usr/local/share/ca-certificates/attackbox-build
+aptconf=/etc/apt/apt.conf.d/99attackbox-build-ca
+
+case "${1:-}" in
+on)
+  [ -s "$secret" ] || exit 0
+  # update-ca-certificates wants ONE certificate per file, and a proxy hands out a bundle.
+  rm -rf "$destdir"
+  install -d -m 0755 "$destdir"
+  awk -v d="$destdir" '/-----BEGIN CERTIFICATE-----/ { n++; f = sprintf("%s/extra-%03d.crt", d, n) }
+                       f { print > f } /-----END CERTIFICATE-----/ { close(f); f = "" }' "$secret"
+  update-ca-certificates >/dev/null
+  printf 'Acquire::https::CAInfo "/etc/ssl/certs/ca-certificates.crt";\n' >"$aptconf"
+  ;;
+off)
+  rm -rf "$destdir"
+  rm -f "$aptconf"
+  update-ca-certificates --fresh >/dev/null
+  ;;
+*)
+  echo "usage: attackbox-build-ca on|off" >&2
+  exit 2
+  ;;
+esac

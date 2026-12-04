@@ -1,0 +1,9 @@
+#!/bin/sh
+# attackbox-slim-apt — end every package-installing layer by dropping what an image never
+# reuses: apt's lists and archives, pip/pipx/go download caches. Root only.
+set -eu
+apt-get clean
+rm -rf /var/lib/apt/lists/* /var/cache/apt/*.bin /tmp/* /var/tmp/*
+for h in /root /home/*; do
+  rm -rf "$h/.cache/pip" "$h/.cache/pipx" "$h/.cache/go-build" "$h/go/pkg/mod/cache/download" 2>/dev/null || true
+done

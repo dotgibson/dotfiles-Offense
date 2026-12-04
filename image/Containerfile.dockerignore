@@ -1,0 +1,10 @@
+# Build context for image/Containerfile is the repo root. Ship what the bootstrap wires;
+# leave out history, CI, and anything engagement-shaped that a careless clone might hold.
+.git
+.github
+.devcontainer
+.claude
+**/__pycache__
+**/*.pyc
+engagements/
+**/report/build/
