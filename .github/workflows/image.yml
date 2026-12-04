@@ -13,8 +13,12 @@
 #                  (unlike checks.yml, which explains why it is not): this is a 30–60 minute
 #                  job and is deliberately NOT a required check, so a skipped run can never
 #                  leave a PR waiting on it. It fires on what changes the image's contents.
-#   push v* tag    build, test, publish with the version tag. auto-tag.yml cuts these tags
-#                  whenever main's installable state changes.
+#   auto-tag done  build, test, publish with the version tag, when auto-tag.yml has just cut
+#                  one. A `push: tags` trigger alone cannot catch those: auto-tag pushes with
+#                  GITHUB_TOKEN, and GitHub starts no workflow from a GITHUB_TOKEN push. So
+#                  this follows auto-tag's completion (workflow_run), checks out the commit
+#                  it ran on, and publishes only if a v* tag points at it.
+#   push v* tag    the same, for a tag pushed by hand (a person's push does trigger).
 #   schedule       weekly. kali-rolling moves daily and the image pins nothing below
 #                  it, so a weekly rebuild is how the tools in :full stay current.
 #   dispatch       on demand; publishes unless `publish` is unticked.
@@ -52,6 +56,10 @@ on:
       - .github/workflows/image.yml
   push:
     tags: ['v*']
+  workflow_run:
+    workflows: [auto-tag]
+    types: [completed]
+    branches: [main]
   schedule:
     - cron: '17 6 * * 1' # Mondays 06:17 UTC
   workflow_dispatch:
@@ -73,20 +81,28 @@ env:
   KALI: docker.io/kalilinux/kali-rolling
   COSIGN_VERSION: v3.1.6
   COSIGN_SHA256: 318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6 # cosign-linux-amd64
-  PUBLISH: ${{ github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.publish) }}
 
 jobs:
   base:
     name: resolve kali-rolling
     runs-on: ubuntu-24.04
+    # A failed auto-tag run has nothing to publish.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     outputs:
       kali: ${{ steps.pin.outputs.kali }}
       version: ${{ steps.ver.outputs.version }}
       date: ${{ steps.ver.outputs.date }}
+      ref: ${{ steps.ver.outputs.ref }}
+      tagged: ${{ steps.ver.outputs.tagged }}
+      skip: ${{ steps.ver.outputs.skip }}
+      publish: ${{ steps.ver.outputs.publish }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          # workflow_run checks out the default branch's tip by default, which may already
+          # be past the commit auto-tag tagged. Build exactly that commit.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - id: pin
         name: Pin the base image to today's digest
         run: |
@@ -95,18 +111,41 @@ jobs:
           echo "kali=$KALI@$digest" >>"$GITHUB_OUTPUT"
           echo "base: $KALI@$digest" >>"$GITHUB_STEP_SUMMARY"
       - id: ver
-        name: Version stamp
+        name: Version, ref and whether to publish
+        env:
+          EVENT: ${{ github.event_name }}
+          DISPATCH_PUBLISH: ${{ inputs.publish }}
         run: |
-          if [[ "$GITHUB_REF_TYPE" == tag ]]; then v="$GITHUB_REF_NAME"
-          else v="$(git describe --tags --always 2>/dev/null || echo "${GITHUB_SHA::12}")"; fi
-          echo "version=$v" >>"$GITHUB_OUTPUT"
-          echo "date=$(date -u +%Y%m%d)" >>"$GITHUB_OUTPUT"
+          ref="$(git rev-parse HEAD)"
+          tag="$(git tag --points-at "$ref" --list 'v*' --sort=-v:refname | head -1)"
+          skip=false publish=false tagged=false
+          case "$EVENT" in
+            pull_request) ;;
+            schedule) publish=true ;;
+            workflow_dispatch) [[ "$DISPATCH_PUBLISH" == true ]] && publish=true ;;
+            push | workflow_run)
+              # Publish only a commit a v* tag points at. auto-tag cutting nothing leaves
+              # HEAD untagged, and there is no release to build an image for.
+              if [[ -n "$tag" ]]; then publish=true; else skip=true; fi
+              ;;
+          esac
+          if [[ -n "$tag" ]]; then v="$tag" tagged=true
+          else v="$(git describe --tags --always 2>/dev/null || echo "${ref::12}")"; fi
+          {
+            echo "version=$v"; echo "ref=$ref"; echo "tagged=$tagged"
+            echo "skip=$skip"; echo "publish=$publish"
+            echo "date=$(date -u +%Y%m%d)"
+          } >>"$GITHUB_OUTPUT"
+          echo "version $v · ref ${ref::12} · publish=$publish skip=$skip" >>"$GITHUB_STEP_SUMMARY"
 
   build:
     name: ${{ matrix.flavor }} · ${{ matrix.arch }}
     needs: base
+    if: needs.base.outputs.skip != 'true'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 150
+    env:
+      PUBLISH: ${{ needs.base.outputs.publish }}
     permissions:
       contents: read
       packages: write
@@ -122,6 +161,8 @@ jobs:
             runner: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.base.outputs.ref }}
 
       - name: Free runner disk
         if: matrix.flavor == 'full'
@@ -199,7 +240,7 @@ jobs:
   publish:
     name: publish ${{ matrix.flavor }}
     needs: [base, build]
-    if: github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.publish)
+    if: needs.base.outputs.publish == 'true'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -227,9 +268,10 @@ jobs:
           FLAVOR: ${{ matrix.flavor }}
           VERSION: ${{ needs.base.outputs.version }}
           DATE: ${{ needs.base.outputs.date }}
+          TAGGED: ${{ needs.base.outputs.tagged }}
         run: |
           t=("$IMAGE:$FLAVOR" "$IMAGE:$FLAVOR-$DATE")
-          [[ "$GITHUB_REF_TYPE" == tag ]] && t+=("$IMAGE:$FLAVOR-$VERSION")
+          [[ "$TAGGED" == true ]] && t+=("$IMAGE:$FLAVOR-$VERSION")
           [[ "$FLAVOR" == slim ]] && t+=("$IMAGE:latest")
           printf '%s\n' "${t[@]}" >tags.txt
           cat tags.txt

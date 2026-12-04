@@ -105,13 +105,10 @@ RUN --mount=type=secret,id=extra_ca,uid=0 \
  && /usr/local/sbin/attackbox-pkgs /opt/dotgibson/dotfiles-Offense/image/slim-packages.txt \
       | xargs -r sudo apt-get install -y --no-install-recommends \
  && /opt/dotgibson/dotfiles-Offense/bootstrap.sh --no-check \
- # Pre-warm what Core fetches lazily on first use, so the image works OFFLINE from the
- # first prompt (an isolated lab, an air-gapped client network): the pinned zsh plugins
- # install on the first interactive shell, and lazy.nvim restores to lazy-lock.json.
- # zsh must succeed; nvim is best-effort (on a non-Kali stand-in base it is absent).
- && DOTFILES_NO_AUTOTMUX=1 zsh -lic 'exit 0' \
- && { ! command -v nvim >/dev/null || nvim --headless '+Lazy! restore' +qa \
-      || echo 'warn: nvim plugin restore failed; it will retry on first launch' >&2; } \
+ # Fetch what Core installs lazily (every pinned zsh plugin, the nvim lockfile), so the
+ # box works OFFLINE from the first prompt. See the script's header for why a plain
+ # `zsh -lic exit` is not enough.
+ && /usr/local/sbin/attackbox-prewarm \
  && mkdir -p "$HOME/engagements" "$HOME/vpn" \
  && sudo /usr/local/sbin/attackbox-slim-apt \
  && sudo /usr/local/sbin/attackbox-build-ca off
@@ -127,8 +124,12 @@ LABEL org.opencontainers.image.title="dotgibson attack box (slim)" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${REVISION}" \
       io.dotgibson.attackbox.flavor="slim"
+# The operator's user bin dirs on the image's own PATH, not only zsh's: `attackbox -- <cmd>`
+# execs straight through attackbox-entry without a login shell, and pipx (ROADtools),
+# `go install` and cargo all put binaries there.
 ENV ATTACKBOX=slim \
-    DOTFILES_OFFENSE=/opt/dotgibson/dotfiles-Offense
+    DOTFILES_OFFENSE=/opt/dotgibson/dotfiles-Offense \
+    PATH=/home/${OP_USER}/.local/bin:/home/${OP_USER}/.cargo/bin:/home/${OP_USER}/go/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 VOLUME ["/home/${OP_USER}/engagements"]
 ENTRYPOINT ["/usr/local/bin/attackbox-entry"]
 CMD ["zsh", "-l"]

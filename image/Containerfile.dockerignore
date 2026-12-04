@@ -1,10 +1,79 @@
-# Build context for image/Containerfile is the repo root. Ship what the bootstrap wires;
-# leave out history, CI, and anything engagement-shaped that a careless clone might hold.
+# Build context for image/Containerfile is the repo root, and `COPY .` does NOT honour
+# .gitignore. So this file repeats every engagement-data and secret pattern .gitignore
+# has, written `**/` so it matches at any depth (dockerignore patterns are anchored to the
+# context root, gitignore's are not). A local `make image` from a working copy that holds
+# loot, a VPN profile or a key must not bake it into an image that can be pushed.
+# test/check-image.sh asserts none of these reached the image.
+
+# ── never needed in the image ───────────────────────────────────────────────────
 .git
 .github
 .devcontainer
 .claude
 **/__pycache__
 **/*.pyc
-engagements/
-**/report/build/
+
+# ── engagement data (mirrors .gitignore) ────────────────────────────────────────
+**/engagements
+**/scope
+**/recon
+**/scans
+**/nmap
+**/web
+**/loot
+**/creds
+**/hashes
+**/bloodhound
+**/screenshots
+**/exploit
+**/exploits
+**/report
+**/notes
+**/evidence
+**/notes.md
+**/scope.txt
+**/scope.md
+**/*.scope
+**/*.pcap
+**/*.cap
+**/*.hccapx
+**/*.kdbx
+**/*.ntds
+**/*.dit
+**/hashes*
+**/*.nessus
+**/*.gnmap
+**/*.nmap
+**/*.xml
+**/*.zip
+**/secrets*
+**/*.creds
+**/*.kirbi
+**/*.ccache
+**/*.potfile
+**/*.restore
+
+# ── credentials and keys ────────────────────────────────────────────────────────
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/id_rsa*
+**/id_ed25519*
+**/*.pfx
+**/*.p12
+**/*.jks
+**/*.keystore
+**/*.ovpn
+**/*.rdp
+**/*.log
+**/*.bak
+**/zsh/99-local.zsh
+**/zsh/local.zsh
+
+# ── the one engagement-shaped tree the repo tracks: mkreport's fictional example ──
+# (later lines win, so these re-include it, then drop its build output again)
+!offensive/reporting/example/scope
+!offensive/reporting/example/scope/scope.txt
+!offensive/reporting/example/report
+offensive/reporting/example/report/build

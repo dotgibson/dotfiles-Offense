@@ -80,6 +80,15 @@ check "field references linked into ~" "" \
   run sh -c 'for r in hacktheplanet exploitdev evasion ippsec companion; do [ -e "$HOME/$r" ] || { echo "missing ~/$r"; exit 1; }; done'
 check "~/engagements exists and is writable" "" run sh -c 'touch "$HOME/engagements/.w" && rm "$HOME/engagements/.w"'
 
+check "every pinned zsh plugin is installed (deferred ones too)" "PLUGINS_OK" \
+  zrun '(( ${#ZPLUGIN_PINS} )) || exit 1; local k; for k in ${(k)ZPLUGIN_PINS}; do
+          [[ -d $ZPLUGINDIR/${k#*/} ]] || { print -u2 "missing: $k"; exit 1; }; done; print PLUGINS_OK'
+check "user bin dirs on PATH without a login shell (attackbox -- <cmd>)" "" \
+  run sh -c 'case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) echo "PATH=$PATH"; exit 1 ;; esac'
+check "no engagement data or keys copied into the image" "" \
+  run sh -c 'hits=$(find /opt/dotgibson -not -path "*/reporting/example/*" \( -name "*.ovpn" -o -name "*.key" \
+    -o -name "*.pem" -o -name ".env" -o -name "*.kdbx" -o -name "*.pcap" -o -name loot -o -name creds \) 2>/dev/null)
+    [ -z "$hits" ] || { echo "$hits"; exit 1; }'
 check "nvim plugins pre-restored (works offline)" "" \
   run sh -c '! command -v nvim >/dev/null || [ -n "$(ls -A "$HOME/.local/share/nvim/lazy" 2>/dev/null)" ]'
 
@@ -123,6 +132,9 @@ if [[ "$flavor" == full ]]; then
     hashcat john roadrecon roadtx; do
     check "full tool: $b" "" zrun "whence -p $b"
   done
+  # ROADtools comes from pipx into ~/.local/bin, the one place a non-login run could miss.
+  check "full: pipx tools reachable without a login shell" "" run sh -c 'command -v roadrecon && command -v roadtx'
+
   echo ":: bootstrap probe (informational)"
   run /opt/dotgibson/dotfiles-Offense/bootstrap.sh --dry-run 2>&1 | grep -E 'missing|present|✓|⚠' | tail -n 20 || true
 fi

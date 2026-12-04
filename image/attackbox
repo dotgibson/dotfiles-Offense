@@ -79,12 +79,18 @@ status)
   ;;
 esac
 
-vpn=0 hostnet=0
+vpn=0 hostnet=0 tag_flag=0
 ports=()
 while (($#)); do
   case "$1" in
-  --full) tag=full ;;
-  --slim) tag=slim ;;
+  --full)
+    tag=full
+    tag_flag=1
+    ;;
+  --slim)
+    tag=slim
+    tag_flag=1
+    ;;
   --vpn) vpn=1 ;;
   --host-net) hostnet=1 ;;
   -p | --publish)
@@ -101,12 +107,28 @@ while (($#)); do
   shift
 done
 
+# --vpn gives the box NET_ADMIN; with --host-net that is NET_ADMIN over the HOST's own
+# interfaces and routes, which is exactly the isolation --vpn promises not to break (and
+# docker refuses the IPv6 sysctl under host networking anyway). Run the VPN on the host
+# instead if you need both.
+if ((vpn && hostnet)); then
+  die "--vpn and --host-net together would hand the box NET_ADMIN over the host's network; pick one"
+fi
+
 tty_flags=(-i)
 [[ -t 0 && -t 1 ]] && tty_flags=(-it)
 
 # Already running: join it. A second terminal lands in the same tmux `main` session,
 # which is the point — one box, many panes. Run flags only apply at start, so say so.
 if running; then
+  # An explicit --full/--slim that differs from what is running must not silently join
+  # the other flavor: the operator would get a box without the tools they asked for.
+  if ((tag_flag)); then
+    have="$("$engine" inspect -f '{{.Config.Image}}' "$name" 2>/dev/null || true)"
+    if [[ "$have" != "$image:$tag" ]]; then
+      die "'$name' is running $have, not $image:$tag. Stop it first (attackbox stop), or run both: ATTACKBOX_NAME=attackbox-$tag attackbox --$tag"
+    fi
+  fi
   if ((vpn || hostnet)) || ((${#ports[@]})); then
     echo "attackbox: '$name' is already running; --vpn/--host-net/-p apply only when it starts (attackbox stop first)" >&2
   fi

@@ -35,7 +35,7 @@ chmod +x ~/.local/bin/attackbox
 attackbox                     # shell in the box; a second terminal joins the same tmux session
 attackbox --full --vpn        # the full image, with NET_ADMIN + /dev/net/tun for openvpn
 attackbox -p 4444 -p 8000     # publish listener ports
-attackbox --host-net          # share the host network (Linux)
+attackbox --host-net          # share the host network (Linux; not with --vpn)
 attackbox -- nmap -h          # one command, no shell
 attackbox status | stop | pull
 ```
