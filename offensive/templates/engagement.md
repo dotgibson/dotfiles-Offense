@@ -8,7 +8,10 @@ This is exactly what `mkengagement` creates — keep this list and that function
 step, and keep both in step with the repo's `.gitignore` backstop. A directory
 name that drifts here is a directory the backstop stops covering.
 
-- `scope/scope.txt` — scope & rules of engagement (read first, every session)
+- `scope/scope.txt` — scope & rules of engagement (read first, every session).
+  The scope guard reads its `IN SCOPE` / `OUT SCOPE` lines; scanners refuse
+  anything else
+- `scope/scope-guard.log` — every scope-guard allow/refuse decision
 - `recon/` — passive/OSINT collection
 - `scans/` — active scanning output
 - `nmap/` — `nmapsweep` writes `<target>.{nmap,gnmap,xml}` into the cwd

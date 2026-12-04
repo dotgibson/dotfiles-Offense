@@ -22,6 +22,10 @@
 #               `set -u`. The broken form is VALID BASH, so lint-call.yml's shellcheck
 #               and `bash -n` both pass it, and bootstrap.yml only ever runs
 #               --links-only — so no other gate anywhere observes it.
+#   scope     — the engagement scope guard (offensive/scopeguard/). Unit tests for the
+#               verdicts, plus the real zsh wrappers driven against stub scanners, so a
+#               refused target is proven to leave the binary unrun. Offline: no
+#               scanner, no network, no DNS.
 #
 # WHY SECRET SCANNING MATTERS HERE MORE THAN ANYWHERE ELSE IN THE FLEET: this is a
 # public repo whose own .gitignore header says "engagement data must NEVER land
@@ -220,6 +224,23 @@ jobs:
             } >>"$GITHUB_STEP_SUMMARY"
             exit 1
           fi
+
+  scope-guard:
+    name: scope guard (out-of-scope targets refuse)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The wrappers are zsh, and ubuntu-latest does not ship it. python3 (stdlib only)
+      # is already on the runner.
+      - name: Install zsh
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq zsh
+
+      - name: Run the scope guard checks
+        run: ./test/check-scope-guard.sh
 
   view-counts:
     name: view counts (prose vs vendored corpus)

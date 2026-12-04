@@ -137,6 +137,30 @@ _eng_writeroot() {
   print -r -- "$PWD"
 }
 
+# ── Scope guard ───────────────────────────────────────────────────────────────
+# scope.txt used to be written FIRST and then never read. This makes it a gate:
+# nmap/masscan/nxc/ffuf/feroxbuster/gobuster/nuclei/httpx-toolkit/katana become
+# functions that refuse any target outside $ENGAGEMENT/scope/scope.txt — fail
+# closed, logged to scope/scope-guard.log. `scope` shows/tests the scope;
+# `command nmap …` is the visible bypass. See offensive/scopeguard/.
+if [[ -r "$DOTFILES_OFFENSE/offensive/scopeguard/scope-guard.zsh" ]]; then
+  source "$DOTFILES_OFFENSE/offensive/scopeguard/scope-guard.zsh"
+else
+  # Fail closed even here: a missing guard must not leave the scanners callable
+  # unchecked. Each one refuses until the checkout is repaired; `command <tool>`
+  # remains the same visible bypass it always is.
+  print -ru2 -- "offensive: scope guard not found under $DOTFILES_OFFENSE — scanners will REFUSE"
+  () {
+    local t
+    local -a tools=(${SCOPE_GUARD_TOOLS[@]})   # unquoted: an unset array must yield ()
+    (( ${#tools} )) || tools=(nmap masscan nxc netexec ffuf feroxbuster gobuster nuclei httpx-toolkit katana)
+    for t in "${tools[@]}"; do
+      (( ${+aliases[$t]} )) && unalias "$t"
+      functions[$t]="print -ru2 -- 'scope-guard: REFUSED $t — the guard is missing from this checkout (offensive/scopeguard/)'; return 1"
+    done
+  }
+fi
+
 # ── Tool ergonomics (guarded) ─────────────────────────────────────────────────
 [[ -n ${HAVE_NXC:-}    ]] && alias smb='nxc smb' && alias ldap='nxc ldap' && alias winrm='nxc winrm'
 [[ -n ${HAVE_MSF:-}    ]] && alias msf='msfconsole -q'
@@ -327,8 +351,10 @@ AUTH REF   :          # contract / ROE / authorization-letter reference
 WINDOW     :          # permitted start–end (date + time + TZ)
 
 IN SCOPE   :          # hosts / CIDRs / domains / apps explicitly authorized
+                      # one or more per line, comma/space separated:
+                      # 10.10.0.0/16  10.20.0.5-10.20.0.40  app.acme.example  *.corp.acme.example
 
-OUT SCOPE  :          # explicitly off-limits — DO NOT TOUCH
+OUT SCOPE  :          # explicitly off-limits — DO NOT TOUCH (wins over IN SCOPE)
 
 CONSTRAINTS:          # no-DoS, business hours only, data-handling, etc.
 EMERGENCY  :          # client contact + your team lead, for "stop" calls

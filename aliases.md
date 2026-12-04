@@ -64,6 +64,38 @@ To fill in real target values, `sed` a copy into `$ENGAGEMENT` (recipe at the to
 | `ipp` / `ipp -w`     | IppSec — engagement methodology & recon loop                                                                      | `~/ippsec`        |
 | `htpx`               | Companion — ATT&CK-tagged red↔blue corpus (fzf: pick → preview attack beside detection → fill `{{slots}}` → clip) | `~/companion`     |
 
+### Scope Guard
+
+`nmap`, `masscan`, `nxc`/`netexec`, `ffuf`, `feroxbuster`, `gobuster`, `nuclei`,
+`httpx-toolkit` and `katana` are shell functions that check every target against
+`$ENGAGEMENT/scope/scope.txt` before the real binary runs. An out-of-scope or
+excluded target refuses the **whole** command, and so does anything the guard
+cannot prove: no active engagement, an empty `IN SCOPE`, an unparseable entry, a
+hostname with a netmask, a CIDR that only partly fits. Hostnames are matched by
+name and never resolved; `*.acme.example` covers subdomains, not the apex. Piped
+targets (`subfinder | nuclei`) are buffered, checked, then replayed into the tool.
+Every decision lands in `scope/scope-guard.log` — targets and reasons, never the
+argv, which carries `nxc` passwords. The helpers that call these tools
+(`nmapsweep`, `bhce`, `smb`/`ldap`/`winrm`) are guarded for free.
+
+| Command              | Purpose                                                                                    |
+| -------------------- | ------------------------------------------------------------------------------------------ |
+| `scope`              | Print the parsed scope (`IN` / `OUT`)                                                      |
+| `scope test <t>…`    | `IN`/`OUT` verdict per target; runs nothing                                                |
+| `scope targets`      | In-scope IP space minus `OUT SCOPE`, one CIDR per line (`> scans/targets.txt`, then `-iL`) |
+| `scope edit`         | Open the scope file in `$EDITOR`                                                           |
+| `scope log`          | Page the decision log                                                                      |
+| `command nmap …`     | The visible bypass — runs the binary unguarded                                             |
+
+A CIDR that overlaps an `OUT SCOPE` range is refused unless the same command
+excludes it (`nmap 10.10.0.0/16 --exclude 10.10.5.0/24`). A run with no visible
+target is refused too (only help/version/update calls are target-free), as are
+flags that load targets the guard cannot read: `nmap -iR`/`--resume`, `masscan -c`,
+`ffuf -config`, `feroxbuster --resume-from`, `nuclei -uncover`. Fuzzing a whole
+hostname label (`FUZZ.acme.example`, `gobuster dns -d`) needs `*.acme.example`
+in scope with no exclusion beneath it; a keyword inside a label is refused. Override the wrapped
+list with `SCOPE_GUARD_TOOLS=(…)` before the layer loads.
+
 ### Helper Functions
 
 The three that write engagement data — `note`, `logshell`, `bhce` — resolve their
