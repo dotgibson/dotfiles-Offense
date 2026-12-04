@@ -275,6 +275,83 @@ class TestToolArgv(GuardCase):
         self.assertRefused("sqlmap", "-u", "http://app.acme.example")
 
 
+class TestReviewFindings(GuardCase):
+    """Each case is a fail-open path found in review of the first version."""
+
+    def test_host_header_is_strict(self):
+        p = self.write("hh.txt", "IN SCOPE : 10.10.0.0/16 app.acme.example\nOUT SCOPE : excluded\n")
+        self.assertRefused("ffuf", "-u", "http://10.10.1.5/", "-H", "Host: excluded", "-w", "w", scope=p)
+        self.assertRefused("ffuf", "-u", "http://10.10.1.5/", "-H", "Host: notes.txt", "-w", "w")
+
+    def test_keyword_inside_a_label_refuses(self):
+        self.assertRefused("ffuf", "-u", "http://preFUZZ.corp.acme.example/", "-w", "w", why="inside a hostname label")
+
+    def test_custom_ffuf_keyword(self):
+        p = self.write("kw.txt", "IN SCOPE : *.dev.acme.example\nOUT SCOPE : mail.dev.acme.example\n")
+        self.assertRefused("ffuf", "-u", "http://SUB.dev.acme.example/", "-w", "subs.txt:SUB", scope=p,
+                           why="could reach OUT SCOPE")
+        self.assertRefused("ffuf", "-u", "http://xSUBx.dev.acme.example/", "-w=subs.txt:SUB", scope=p)
+
+    def test_config_and_resume_files_refuse(self):
+        self.assertRefused("masscan", "-c", "scan.conf", why="cannot check")
+        self.assertRefused("masscan", "--conf=scan.conf", why="cannot check")
+        self.assertRefused("ffuf", "-config", "old.toml", why="cannot check")
+        self.assertRefused("feroxbuster", "--resume-from", "ferox.state", why="cannot check")
+        self.assertRefused("nmap", "-iR1", why="cannot check")
+        self.assertRefused("nmap", "-iR=5", why="cannot check")
+
+    def test_scan_with_no_visible_target_refuses(self):
+        # ffuf's default config could supply the URL; nothing on argv names one.
+        self.assertRefused("ffuf", "-w", "words.txt", why="no target found")
+        self.assertRefused("nmap", "-sV", why="no target found")
+        self.assertAllowed("nuclei", "-update-templates", "-silent")
+        self.assertAllowed("nxc", "smb")
+        self.assertAllowed("gobuster", "--help")
+
+    def test_nxc_credential_arity_and_aliases(self):
+        self.assertAllowed("nxc", "smb", "10.10.1.5", "--password", "Secret.Example")
+        self.assertAllowed("nxc", "smb", "10.10.1.5", "-p", "first", "Second.Secret")
+        self.assertAllowed("nxc", "smb", "10.10.1.5", "-u", "a", "b", "-H", "aa:bb", "cc:dd")
+        # nxc itself would read the IP as a password here — nothing left to check
+        rc, err = self.check("nxc", "smb", "-p", "Second.Secret", "10.99.0.1")
+        self.assertEqual(rc, 1)
+        self.assertNotIn("Second.Secret", "\n".join(self.log_lines()))
+
+    def test_bhce_collection_value(self):
+        self.assertAllowed("nxc", "ldap", "10.10.1.5", "-u", "u", "-p", "p", "--bloodhound",
+                           "--collection", "All", "--dns-server", "10.10.1.5")
+
+    def test_mislisted_boolean_cannot_swallow_target_flags(self):
+        bad = self.write("bad.txt", "https://other.example\n")
+        req = self.write("req.txt", "GET / HTTP/1.1\nHost: other.example\n")
+        self.assertRefused("ffuf", "-sa", "-request", req, "-w", "w")
+        self.assertRefused("nuclei", "-irr", "-l", bad)
+        self.assertRefused("nuclei", "-sb", "-l", bad)
+        self.assertRefused("httpx-toolkit", "-sr", "-l", bad)
+        self.assertRefused("katana", "-tlsi", "-list", bad)
+
+    def test_gobuster_r_is_mode_specific(self):
+        self.assertRefused("gobuster", "dir", "-r", "--url=http://other.example", "-w", "w")
+        self.assertRefused("gobuster", "dir", "-r", "-u", "http://other.example", "-w", "w")
+        p = self.write("g.txt", "IN SCOPE : *.acme.example 10.10.0.0/16\n")
+        self.assertAllowed("gobuster", "dns", "-d", "acme.example", "-r", "10.10.1.53", "-w", "w", scope=p)
+
+    def test_gobuster_dns_suffix_is_fuzzed(self):
+        p = self.write("g.txt", "IN SCOPE : acme.example *.acme.example\nOUT SCOPE : mail.acme.example\n")
+        self.assertRefused("gobuster", "dns", "-d", "acme.example", "-w", "w", scope=p, why="could reach OUT SCOPE")
+        p2 = self.write("g2.txt", "IN SCOPE : acme.example\n")
+        self.assertRefused("gobuster", "dns", "-d", "acme.example", "-w", "w", scope=p2, why="needs *.acme.example")
+
+    def test_absolute_form_raw_request(self):
+        req = self.write("abs.txt", "GET http://other.example/FUZZ HTTP/1.1\nHost: app.acme.example\n")
+        self.assertRefused("ffuf", "-request", req, "-w", "w", why="other.example")
+
+    def test_single_dash_equals_values(self):
+        self.assertRefused("ffuf", "-u=http://198.51.100.10/FUZZ", "-w", "w", why="not in IN SCOPE")
+        self.assertRefused("nuclei", "-target=other.example")
+        self.assertRefused("feroxbuster", "-uhttp://other.example")
+
+
 class TestLogging(GuardCase):
     def test_refusal_logged_without_argv_secrets(self):
         self.assertRefused("nxc", "smb", "10.99.0.1", "-u", "admin", "-p", "S3cretPass!")

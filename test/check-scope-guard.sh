@@ -99,6 +99,17 @@ EOF
     echo "  FAIL  offensive.zsh did not define the guard wrappers:" >&2; echo "$wired" >&2; fail=1
   fi
 
+  # A checkout missing the guard must still refuse, not fall through to the binary.
+  broken="$sandbox/broken"; mkdir -p "$broken/offensive" && cp "$ROOT/offensive/offensive.zsh" "$broken/offensive/"
+  rm -f "$sandbox/ran"
+  out="$(cd "$sandbox" && PATH="$sandbox/bin:$PATH" HOME="$sandbox" ENGAGEMENTS_DIR="$sandbox/e" \
+    zsh -f -i -c "source '$broken/offensive/offensive.zsh'; nmap 10.10.1.5" </dev/null 2>&1 || true)"
+  if [[ ! -s "$sandbox/ran" && "$out" == *"guard is missing"* ]]; then
+    echo "  ok    a checkout missing the guard refuses instead of running unguarded"
+  else
+    echo "  FAIL  missing guard did not refuse:" >&2; echo "$out" >&2; fail=1
+  fi
+
   # Piped targets must reach the tool byte-for-byte after being checked.
   rm -f "$sandbox/stdin.nuclei"
   (cd "$sandbox" && PATH="$sandbox/bin:$PATH" ENGAGEMENT="$sandbox/eng" DOTFILES_OFFENSE="$ROOT" \

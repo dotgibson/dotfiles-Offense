@@ -146,7 +146,19 @@ _eng_writeroot() {
 if [[ -r "$DOTFILES_OFFENSE/offensive/scopeguard/scope-guard.zsh" ]]; then
   source "$DOTFILES_OFFENSE/offensive/scopeguard/scope-guard.zsh"
 else
-  print -ru2 -- "offensive: scope guard not found under $DOTFILES_OFFENSE — scanners are UNGUARDED"
+  # Fail closed even here: a missing guard must not leave the scanners callable
+  # unchecked. Each one refuses until the checkout is repaired; `command <tool>`
+  # remains the same visible bypass it always is.
+  print -ru2 -- "offensive: scope guard not found under $DOTFILES_OFFENSE — scanners will REFUSE"
+  () {
+    local t
+    local -a tools=(${SCOPE_GUARD_TOOLS[@]})   # unquoted: an unset array must yield ()
+    (( ${#tools} )) || tools=(nmap masscan nxc netexec ffuf feroxbuster gobuster nuclei httpx-toolkit katana)
+    for t in "${tools[@]}"; do
+      (( ${+aliases[$t]} )) && unalias "$t"
+      functions[$t]="print -ru2 -- 'scope-guard: REFUSED $t — the guard is missing from this checkout (offensive/scopeguard/)'; return 1"
+    done
+  }
 fi
 
 # ── Tool ergonomics (guarded) ─────────────────────────────────────────────────

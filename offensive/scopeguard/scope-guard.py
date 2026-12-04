@@ -297,14 +297,50 @@ def nmap_range_nets(raw):
     return list(ipaddress.collapse_addresses(addrs))
 
 
+# Fuzzing keywords. ffuf substitutes a keyword ANYWHERE in a URL or header value, and
+# `-w list.txt:KW` names custom ones. A keyword that is a WHOLE hostname label can be
+# reasoned about — the label becomes any name under the suffix, so the suffix must be
+# wildcard-authorized with no exclusion beneath it. A keyword INSIDE a label
+# (preFUZZ.acme.example) can produce names no rule here can enumerate, so it refuses.
+DEFAULT_KEYWORDS = frozenset({FUZZ_KEYWORD})
+_keywords = set(DEFAULT_KEYWORDS)
+
+
+def fuzz_host(raw, host):
+    """Host text with its original case → normalized name, whole-label keywords
+    rewritten to the `fuzz` sentinel label. None when not a valid hostname."""
+    out = []
+    for lb in host.rstrip(".").split("."):
+        if lb in _keywords:
+            out.append(FUZZ_KEYWORD.lower())
+        elif any(k in lb for k in _keywords):
+            raise Refusal(raw, "fuzz keyword inside a hostname label cannot be checked — fuzz a whole label")
+        else:
+            out.append(lb)
+    return normalize_host(".".join(out))
+
+
 def _host_target(raw, host):
     if host.startswith("[") and host.endswith("]"):
         host = host[1:-1]
     nets = parse_ip(host)
     if nets:
         return Target(raw, nets=nets)
-    name = normalize_host(host.replace(FUZZ_KEYWORD, FUZZ_KEYWORD.lower()))
+    name = fuzz_host(raw, host)
     return Target(raw, host=name) if name else None
+
+
+def url_host(tok):
+    """The authority's host, CASE PRESERVED (urlsplit().hostname lowercases, which
+    would hide a keyword). None when there is no host."""
+    netloc = urlsplit(tok).netloc.rsplit("@", 1)[-1]
+    if netloc.startswith("["):
+        end = netloc.find("]")
+        return netloc[: end + 1] if end > 0 else None
+    return (netloc.rsplit(":", 1)[0] if ":" in netloc else netloc) or None
+
+
+HOST_HEADER_RE = re.compile(r"(?i)^\s*host\s*:\s*(\S+)\s*$")
 
 
 def classify(tok, strict):
@@ -315,17 +351,21 @@ def classify(tok, strict):
     obviously target-shaped tokens (URL, IP, dotted hostname) count.
     """
     raw = tok
-    m = re.match(r"(?i)^\s*host\s*:\s*(\S+)\s*$", tok)
-    if m:  # a `-H "Host: x"` header names the vhost actually requested
-        tok = m.group(1)
-    elif re.search(r"\s", tok):
+    m = HOST_HEADER_RE.match(tok)
+    if m:
+        # A `-H "Host: x"` header names the vhost actually requested: once recognized it
+        # is a definite target, so it is classified STRICTLY — a single-label or
+        # file-looking name must not slip past as "not target-shaped".
+        t = classify(m.group(1), strict=True)
+        t.raw = raw
+        return t
+    if re.search(r"\s", tok):
         if strict:
             raise Refusal(raw, "unrecognized target")
         return None
     if "://" in tok:
         try:
-            parts = urlsplit(tok.replace(FUZZ_KEYWORD + ".", "fuzz."))
-            host = parts.hostname
+            host = url_host(tok)
         except ValueError:
             host = None
         if not host:
@@ -361,8 +401,10 @@ def classify(tok, strict):
         return t
     if "@" in tok or "=" in tok or tok.startswith("-"):
         return None
-    name = normalize_host(hp.replace(FUZZ_KEYWORD, FUZZ_KEYWORD.lower()))
-    if not name or "." not in name:
+    if "." not in hp or not normalize_host(hp.replace(FUZZ_KEYWORD, "x")):
+        return None
+    name = fuzz_host(raw, hp)
+    if not name:
         return None
     tld = name.rsplit(".", 1)[1]
     if not tld.isalpha() or tld in FILE_EXTS or os.path.exists(tok):
@@ -374,28 +416,42 @@ def classify(tok, strict):
 # Flags are listed ONLY where the knowledge is certain. The asymmetry is the safety
 # property: an unknown flag consumes nothing, so its value is classified as if it
 # were a target (worst case: a false refusal). Listing a BOOLEAN flag as value-taking
-# would silently swallow the real target after it — a false ALLOW — so a flag goes
-# in `skip`/`value` only when it definitely takes an argument.
+# would swallow whatever follows it — a false ALLOW — so a flag goes in `skip`/`value`
+# only when it definitely takes an argument. As a second line of defence, a skip/value
+# flag never consumes a following token that is itself a flag (`-sa -request req.txt`
+# reads -request, not "the value of -sa"), so a mislisted boolean can only swallow a
+# bare word, never the option that carries the target.
 #
 #   positional  every non-flag argument is a target (strict); else heuristic
 #   target      flag whose value is a target (strict)
 #   files       flag whose value is a FILE of targets, one per line
-#   rawreq      flag whose value is a raw HTTP request file (Host: header is the target)
+#   rawreq      flag whose value is a raw HTTP request file (Host: / request line)
 #   excludes    flag whose value lists addresses the tool itself will skip
 #   skip        value-taking flag whose value is never a target (output, wordlist,
 #               creds, proxy — a proxy at 127.0.0.1:8080 is not a target)
 #   value       value-taking flag whose value is checked heuristically
+#   arity       skip flags taking more than one value: an int, or "+" for "every
+#               following non-flag token" (nxc's argparse nargs="+" on -u/-p/-H)
 #   split       comma-separated target lists (-u a.example,b.example)
 #   stdin       reads targets from stdin when piped
 #   subcmd      number of leading positionals that are verbs, not targets
+#   mode        the first positional is a mode (gobuster dir|dns|vhost|fuzz); the
+#               mode_* tables add flags that only exist in that mode
+#   attached    short flags accept an attached value (-uhttp://x, -iLhosts.txt)
 #   deny        flags that pick targets the guard cannot see (nmap -iR random hosts,
-#               nuclei -uncover's search-engine results) — always refused
+#               a config/resume file, nuclei -uncover's search results) — refused
+#   info        flags that make a run target-free by design (help, version, update);
+#               a run with NO target and none of these is refused, because a target
+#               the guard did not find is still a target (ffuf's default config, …)
 #
 # Header flags (-H/--headers) are deliberately NOT in any `skip` set: `-H "Host: x"`
 # is how vhost fuzzing picks its target, so a header value is always looked at.
+COMMON_INFO = {"-h", "--help", "-help", "-hh", "-V", "--version", "-version"}
+GO_UPDATE_INFO = {"-update", "-up", "-ut", "-update-templates", "-utd", "-tv", "-templates-version"}
 TOOLS = {
     "nmap": dict(
         positional=True,
+        attached=True,
         files={"-iL"},
         excludes={"--exclude", "--excludefile"},
         skip={
@@ -413,44 +469,61 @@ TOOLS = {
             "-sI", "-b",
         },
         deny={"-iR", "--resume"},
+        info=COMMON_INFO | {"--iflist"},
     ),
     "masscan": dict(
         positional=True,
+        attached=True,
         files={"-iL", "--includefile"},
         excludes={"--exclude", "--excludefile"},
         skip={
-            "-oX", "-oL", "-oJ", "-oG", "-oB", "-oD", "--output-filename", "-c", "--conf",
+            "-oX", "-oL", "-oJ", "-oG", "-oB", "-oD", "--output-filename",
             "--adapter", "-e", "--adapter-ip", "--adapter-mac", "--router-mac",
-            "--source-ip", "--source-port", "--echo",
+            "--source-ip", "--source-port",
         },
         value={"-p", "--ports", "--rate", "--retries", "--wait", "--ttl", "--top-ports"},
+        # a config or paused-scan file carries its own `range =` lines
+        deny={"-c", "--conf", "--resume"},
+        info=COMMON_INFO | {"--echo", "--iflist", "--readscan"},
     ),
     "nxc": dict(
         positional=True,
         subcmd=1,
         positional_files=True,
+        attached=True,
         target={"--kdcHost"},
         skip={
-            "-u", "-p", "-H", "--hash", "--hashes", "-d", "--domain", "-M", "--module",
-            "-o", "--options", "-x", "-X", "--log", "--aesKey", "--exec-method", "--codec",
-            "--dns-server", "--put-file", "--get-file", "-t", "--threads", "--timeout",
-            "--jitter", "--port", "--gfail-limit", "--ufail-limit", "--fail-limit",
+            "-u", "--username", "-p", "--password", "-H", "--hash", "--hashes", "-d",
+            "--domain", "-M", "--module", "-o", "--options", "-x", "-X", "--log",
+            "--aesKey", "--exec-method", "--codec", "--dns-server", "--put-file",
+            "--get-file", "-t", "--threads", "--timeout", "--jitter", "--port",
+            "--gfail-limit", "--ufail-limit", "--fail-limit", "--collection",
         },
+        arity={
+            "-u": "+", "--username": "+", "-p": "+", "--password": "+", "-H": "+",
+            "--hash": "+", "--hashes": "+", "--aesKey": "+", "-M": "+", "--module": "+",
+            "-o": "+", "--options": "+", "--put-file": 2, "--get-file": 2,
+        },
+        info=COMMON_INFO | {"-L", "--list-modules", "--options"},
     ),
     "ffuf": dict(
         target={"-u"},
         rawreq={"-request"},
         skip={
             "-w", "-o", "-of", "-od", "-x", "-replay-proxy", "-b", "-d", "-X",
-            "-request-proto", "-e", "-config", "-input-cmd", "-input-num", "-mode",
+            "-request-proto", "-e", "-input-cmd", "-input-num", "-mode",
             "-fc", "-fl", "-fr", "-fs", "-fw", "-ft", "-mc", "-ml", "-mr", "-ms", "-mw",
             "-mt", "-t", "-p", "-rate", "-timeout", "-maxtime", "-maxtime-job",
-            "-recursion-depth", "-recursion-strategy", "-sa", "-debug-log", "-ack",
+            "-recursion-depth", "-recursion-strategy", "-debug-log", "-ack",
             "-cc", "-ck", "-search", "-scraperfile", "-scrapers",
         },
+        # an explicit config can carry its own URL and Host header
+        deny={"-config"},
+        info=COMMON_INFO,
     ),
     "feroxbuster": dict(
         target={"-u", "--url"},
+        attached=True,
         stdin_flag="--stdin",
         rawreq={"--request-file"},
         skip={
@@ -460,40 +533,51 @@ TOOLS = {
             "-L", "--scan-limit", "--rate-limit", "--time-limit", "-T", "--timeout",
             "-s", "--status-codes", "-C", "--filter-status", "-S", "--filter-size",
             "-W", "--filter-words", "-N", "--filter-lines", "-X", "--filter-regex",
-            "--filter-similar-to", "--dont-scan", "--resume-from", "--debug-log",
+            "--filter-similar-to", "--dont-scan", "--debug-log",
             "--parallel", "--server-certs", "--client-cert", "--client-key", "--protocol",
             "-R", "--replay-codes", "--query", "-Q",
         },
+        # a saved state restores the previous run's targets unchecked
+        deny={"--resume-from"},
+        info=COMMON_INFO | {"-U", "--update"},
     ),
     "gobuster": dict(
-        subcmd_positional=True,
-        target={"-u", "--url", "-d", "--domain"},
+        mode=True,
+        target={"-u", "--url"},
         skip={
             "-w", "--wordlist", "-o", "--output", "--proxy", "-c",
             "--cookies", "-x", "--extensions", "-a", "--useragent", "-t", "--threads",
             "--delay", "--timeout", "-s", "--status-codes", "-b",
-            "--status-codes-blacklist", "-r", "--resolver", "-p", "--pattern",
+            "--status-codes-blacklist", "-p", "--pattern",
             "--exclude-length", "-m", "--method", "-U", "--username", "-P", "--password",
             "--retry-attempts", "--client-cert-pem", "--client-cert-pem-key",
             "--client-cert-p12", "--client-cert-p12-password", "--domain-wordlist",
         },
+        # -r is a RESOLVER only in dns mode; in the HTTP modes it is the boolean
+        # follow-redirect switch and must consume nothing.
+        mode_skip={"dns": {"-r", "--resolver"}},
+        # dns mode: -d is a SUFFIX every wordlist entry is prepended to, so it is
+        # checked as a fuzzed name (FUZZ.<domain>), not as one host.
+        mode_fuzz_suffix={"dns": {"-d", "--domain"}},
+        info=COMMON_INFO | {"help", "version", "completion"},
     ),
     "nuclei": dict(
         target={"-u", "-target"},
         files={"-l", "-list"},
         split=True,
         stdin=True,
-        deny={"-uc", "-uncover", "-uq", "-uncover-query"},
+        deny={"-uc", "-uncover", "-uq", "-uncover-query", "-resume"},
         skip={
             "-t", "-templates", "-w", "-workflows", "-o", "-output", "-p", "-proxy",
             "-config", "-tags", "-etags", "-itags", "-severity", "-s",
             "-es", "-id", "-eid", "-et", "-tc", "-a", "-author", "-pt", "-ept", "-rc",
             "-c", "-rl", "-rate-limit", "-bs", "-timeout", "-retries", "-stats-interval",
-            "-se", "-me", "-markdown-export", "-je", "-jle", "-irr", "-tp", "-sr",
-            "-iserver", "-itoken", "-V", "-var", "-r", "-resolvers", "-env-vars",
-            "-cc", "-tl", "-td", "-trace-log", "-error-log", "-ud", "-im",
-            "-input-mode", "-headless-options", "-sb",
+            "-se", "-me", "-markdown-export", "-je", "-jle", "-tp",
+            "-iserver", "-itoken", "-V", "-var", "-r", "-resolvers",
+            "-cc", "-trace-log", "-error-log", "-ud", "-im",
+            "-input-mode", "-headless-options",
         },
+        info=COMMON_INFO | GO_UPDATE_INFO | {"-tl", "-td"},
     ),
     "httpx-toolkit": dict(
         target={"-u", "-target"},
@@ -504,8 +588,9 @@ TOOLS = {
             "-o", "-output", "-http-proxy", "-proxy", "-r", "-resolvers", "-ports",
             "-p", "-path", "-x", "-mc", "-ml", "-fc", "-fl", "-ms", "-fs", "-er", "-t",
             "-threads", "-rl", "-rate-limit", "-timeout", "-retries", "-srd",
-            "-store-response-dir", "-config", "-body", "-sr",
+            "-store-response-dir", "-config", "-body",
         },
+        info=COMMON_INFO | GO_UPDATE_INFO,
     ),
     "katana": dict(
         target={"-u"},
@@ -517,8 +602,9 @@ TOOLS = {
             "-ct", "-crawl-duration", "-c", "-concurrency", "-p", "-parallelism",
             "-rl", "-rate-limit", "-timeout", "-retry", "-f", "-field", "-sf",
             "-store-field", "-ef", "-em", "-mr", "-fr", "-cs", "-crawl-scope", "-cos",
-            "-srd", "-store-response-dir", "-r", "-resolvers", "-fc", "-tlsi",
+            "-srd", "-store-response-dir", "-r", "-resolvers", "-fc",
         },
+        info=COMMON_INFO | GO_UPDATE_INFO,
     ),
 }
 TOOLS["netexec"] = TOOLS["nxc"]
@@ -541,25 +627,54 @@ def read_target_file(flag, path):
     return [ln.strip() for ln in lines if ln.strip() and not ln.lstrip().startswith("#")]
 
 
-def raw_request_host(flag, path):
-    for ln in read_target_file(flag, path):
+def raw_request_targets(flag, path):
+    """Every host a raw request file can send to: the Host header AND, for an
+    absolute-form request line (`GET http://x/ HTTP/1.1`), its authority — ffuf
+    rewrites Host from that URL, so checking the header alone would be wrong."""
+    lines = read_target_file(flag, path)
+    found = []
+    if lines:
+        parts = lines[0].split()
+        if len(parts) >= 2 and "://" in parts[1]:
+            found.append(parts[1])
+    for ln in lines[1:]:
         m = re.match(r"(?i)^host\s*:\s*(\S+)", ln)
         if m:
-            return m.group(1)
-    raise Refusal(path, "%s request file has no Host: header" % flag)
+            found.append(m.group(1))
+            break
+    if not found:
+        raise Refusal(path, "%s request file has no Host: header" % flag)
+    return found
+
+
+def _looks_like_flag(tok):
+    return tok.startswith("-") and len(tok) > 1
 
 
 def extract(tool, argv, stdin_lines=None):
     """argv → (targets, excludes). Raises Refusal for anything unverifiable."""
+    global _keywords
     spec = TOOLS[tool]
     targets, excludes = [], []
     positional_seen = 0
+    mode = None
     files = spec.get("files", set())
     tflags = spec.get("target", set())
     rawreq = spec.get("rawreq", set())
     excl = spec.get("excludes", set())
-    skip = spec.get("skip", set())
     value = spec.get("value", set())
+    deny = spec.get("deny", set())
+    arity = spec.get("arity", {})
+
+    # ffuf `-w list.txt:KW` names a custom keyword; collect them before classifying.
+    _keywords = set(DEFAULT_KEYWORDS)
+    if tool == "ffuf":
+        for j, t in enumerate(argv):
+            val = argv[j + 1] if t == "-w" and j + 1 < len(argv) else (t[3:] if t.startswith("-w=") else None)
+            if val and ":" in val:
+                kw = val.rsplit(":", 1)[1]
+                if re.match(r"^[A-Za-z0-9_]+$", kw):
+                    _keywords.add(kw)
 
     def add(tok, strict, split=False):
         for part in (tok.split(",") if split else [tok]):
@@ -583,33 +698,56 @@ def extract(tool, argv, stdin_lines=None):
         if not end_of_flags and tok == "--":
             end_of_flags = True
             continue
-        if not end_of_flags and tok.startswith("-") and len(tok) > 1:
-            flag, eq, val = tok.partition("=") if tok.startswith("--") else (tok, "", "")
+        if not end_of_flags and _looks_like_flag(tok):
+            skip = spec.get("skip", set()) | spec.get("mode_skip", {}).get(mode, set())
+            fuzz_sfx = spec.get("mode_fuzz_suffix", {}).get(mode, set())
+            # `-flag=value` and `--flag=value`: Go's flag package, pflag, clap, argparse
+            # and getopt_long_only all accept the single-dash spelling too.
+            flag, eq, val = tok.partition("=")
             attached = None
-            if not eq:
-                for f in files | tflags:
-                    if len(f) >= 3 and not f.startswith("--") and tok.startswith(f) and tok != f:
+            if not eq and flag not in deny | files | tflags:
+                for f in sorted(deny | files | tflags, key=len, reverse=True):
+                    if f.startswith("--") or not tok.startswith(f):
+                        continue
+                    # -iL/-list style (3+ chars) always; a 2-char flag only for tools
+                    # whose parser really takes -uVALUE (nmap, clap, argparse)
+                    if len(f) >= 3 or spec.get("attached"):
                         flag, attached = f, tok[len(f):]
                         break
-            if flag in spec.get("deny", ()):
+            if flag in deny:
                 raise Refusal(flag, "this flag chooses targets the scope guard cannot check")
-            takes = flag in files | tflags | rawreq | excl | skip | value
+            target_like = flag in files | tflags | rawreq | excl | fuzz_sfx
+            takes = target_like or flag in skip | value
             if takes and not eq and attached is None:
-                if i >= len(argv):
-                    raise Refusal(flag, "flag is missing its value")
-                val = argv[i]
-                i += 1
+                n = arity.get(flag, 1)
+                if target_like:
+                    if i >= len(argv) or _looks_like_flag(argv[i]):
+                        raise Refusal(flag, "flag is missing its value")
+                    val = argv[i]
+                    i += 1
+                else:
+                    vals = []
+                    while i < len(argv) and not _looks_like_flag(argv[i]) and (n == "+" or len(vals) < n):
+                        vals.append(argv[i])
+                        i += 1
+                    if flag in value:
+                        for v in vals:
+                            add(v, strict=False)
+                    continue  # a skip/value flag with no value just behaves as a boolean
             elif attached is not None:
                 val = attached
             elif not takes:
                 if eq:
-                    add(val, strict=False)  # unknown --flag=value: look at the value
+                    add(val, strict=False)  # unknown -flag=value: look at the value
                 continue
             if flag in files:
                 for ln in read_target_file(flag, val):
                     add(ln, strict=True, split=spec.get("split", False))
             elif flag in rawreq:
-                add(raw_request_host(flag, val), strict=True)
+                for t in raw_request_targets(flag, val):
+                    add(t, strict=True)
+            elif flag in fuzz_sfx:
+                add(FUZZ_KEYWORD + "." + val.lstrip("."), strict=True)
             elif flag in tflags:
                 add(val, strict=True, split=spec.get("split", False))
             elif flag in excl:
@@ -618,8 +756,9 @@ def extract(tool, argv, stdin_lines=None):
                 add(val, strict=False)
             continue
         positional_seen += 1
-        if spec.get("subcmd_positional") and positional_seen == 1:
-            continue  # gobuster dir|dns|vhost|fuzz
+        if spec.get("mode") and positional_seen == 1:
+            mode = tok  # gobuster dir|dns|vhost|fuzz|…
+            continue
         if positional_seen <= spec.get("subcmd", 0):
             continue  # nxc smb|ldap|winrm…
         if spec.get("positional"):
@@ -631,10 +770,28 @@ def extract(tool, argv, stdin_lines=None):
         else:
             add(tok, strict=False)
 
+    # gobuster vhost --append-domain sends Host: <word>.<url host> — a fuzzed name.
+    if tool == "gobuster" and mode == "vhost" and "--append-domain" in argv:
+        for t in list(targets):
+            if t.host:
+                add(FUZZ_KEYWORD + "." + t.host, strict=True)
+
     for ln in stdin_lines or ():
         if ln.strip() and not ln.lstrip().startswith("#"):
             add(ln.strip(), strict=True, split=spec.get("split", False))
     return targets, excludes
+
+
+def target_free_ok(tool, argv):
+    """A run with no target is allowed only when it is target-free BY DESIGN."""
+    spec = TOOLS[tool]
+    if not argv:
+        return True
+    if any(t.partition("=")[0] in spec.get("info", ()) for t in argv):
+        return True
+    words = [t for t in argv if not _looks_like_flag(t)]
+    # `nxc smb` / `gobuster dir` alone print usage
+    return len(argv) == len(words) == 1 and (spec.get("subcmd") or spec.get("mode"))
 
 
 # ── logging ───────────────────────────────────────────────────────────────────
@@ -719,7 +876,12 @@ def cmd_check(a):
         write_log(log, "REFUSE", tool, 'target=%s reason="%s"' % (r.target, r.reason))
         return EXIT_REFUSE
     if not targets:
-        return EXIT_ALLOW  # --help, --version, -update-templates … nothing to hit
+        if target_free_ok(tool, argv):
+            return EXIT_ALLOW  # --help, --version, -update-templates … nothing to hit
+        reason = "no target found to check — a target the guard cannot see is still a target"
+        say("REFUSED %s — %s" % (tool, reason))
+        write_log(log, "REFUSE", tool, 'reason="%s"' % reason)
+        return EXIT_REFUSE
     try:
         scope = load_scope(scope_path)
     except ScopeError as e:

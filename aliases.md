@@ -88,7 +88,12 @@ argv, which carries `nxc` passwords. The helpers that call these tools
 | `command nmap …`     | The visible bypass — runs the binary unguarded                                             |
 
 A CIDR that overlaps an `OUT SCOPE` range is refused unless the same command
-excludes it (`nmap 10.10.0.0/16 --exclude 10.10.5.0/24`). Override the wrapped
+excludes it (`nmap 10.10.0.0/16 --exclude 10.10.5.0/24`). A run with no visible
+target is refused too (only help/version/update calls are target-free), as are
+flags that load targets the guard cannot read: `nmap -iR`/`--resume`, `masscan -c`,
+`ffuf -config`, `feroxbuster --resume-from`, `nuclei -uncover`. Fuzzing a whole
+hostname label (`FUZZ.acme.example`, `gobuster dns -d`) needs `*.acme.example`
+in scope with no exclusion beneath it; a keyword inside a label is refused. Override the wrapped
 list with `SCOPE_GUARD_TOOLS=(…)` before the layer loads.
 
 ### Helper Functions
