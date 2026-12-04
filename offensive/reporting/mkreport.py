@@ -78,7 +78,7 @@ PLACEHOLDER_RE = re.compile(r"`<[^>`]+>`")
 FENCE_RE = re.compile(r"^\s*(```|~~~)")
 HEADING_RE = re.compile(r"^(#{1,6})(\s)")
 # Things that should have been redacted before a report leaves the building.
-SECRET_PATTERNS = [
+REDACTION_CHECKS = [
     (re.compile(r"\b[0-9a-fA-F]{32}:[0-9a-fA-F]{32}\b"), "LM:NT hash pair"),
     (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"), "private key block"),
     (re.compile(r"\bAKIA[0-9A-Z]{16}\b"), "AWS access key id"),
@@ -319,7 +319,7 @@ def resolve_finding(f: Finding, corpus: Corpus, tmpl: dict[str, str], probs: Pro
         if body and name in tmpl and _norm(body) == _norm(tmpl[name]):
             f.sections[name] = ""  # untouched optional section: drop, don't print "1. 2."
 
-    for pat, label in SECRET_PATTERNS:
+    for pat, label in REDACTION_CHECKS:
         for name, body in f.sections.items():
             if pat.search(body):
                 probs.warn(where, f"'{name}' looks like it contains an unredacted {label}")
