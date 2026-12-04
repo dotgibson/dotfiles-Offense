@@ -10,4 +10,3 @@
 # "not covered" from "covered elsewhere", which has already produced two issues filed in
 # good faith against gates this repo does satisfy (#154, #178).
 
-claude-routines-call own claude-routines.yml runs /tool-scout and /doc-audit headless on a weekly cron, one cron per routine, report-first. The reusable carries os-package-availability; this repo's package list is offensive-packages.txt and is gated by its own packages.yml instead.

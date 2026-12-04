@@ -831,6 +831,13 @@ on every `companion-sync`, and the corpus is authoritative when they disagree.
 
 ### Changed
 
+- **`claude-routines.yml` is a short caller of dotfiles-core's reusable workflow.** It
+  schedules `/tool-scout`, `/doc-audit` and `/methodology-review` as before, but each job
+  now calls `claude-routines-call.yml@v7`, which owns the runner, the pinned Claude Code
+  version and the checkout. Each run's `--allowedTools` now comes from the routine's own
+  `allowed-tools:` frontmatter instead of a copy in the workflow. `/doc-audit` gains the
+  `check-view-counts.sh` permission its frontmatter always declared.
+
 - **`companion-freshness` measures the vendored companion against htpx's latest release,
   not its `main` tip.** The companion advances on htpx release tags, but the scheduled
   check compared against `main`, which takes CI-only bot commits between releases that

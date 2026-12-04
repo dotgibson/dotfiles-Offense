@@ -1,35 +1,22 @@
 name: claude-routines
 
-# Scheduled "judgment-work" bots for the offensive (red) role layer: run the
-# /tool-scout and /doc-audit maintenance routines (.claude/commands) HEADLESS on a
-# weekly cron and file their findings as a deduplicated GitHub issue — so offensive
-# tooling-freshness and offensive doc/corpus-drift review happen on their own instead
-# of waiting for a human. The mirror of dotfiles-core / dotfiles-Defense's
-# claude-routines.yml; the red side's judgment layer (companion.yml already gates the
-# MECHANICAL half — generated-block byte-drift; companion-freshness.yml watches subtree
-# staleness).
+# Scheduled judgment-work for this repo: each job runs one of this repo's own routines
+# (.claude/commands/<routine>.md) headless through dotfiles-core's reusable
+# claude-routines-call.yml, and files the report as a deduplicated issue here. Core owns the
+# runner, the pinned Claude Code version and the checkout layout; this file owns only the
+# schedule and the per-routine data. --allowedTools is read from each routine's own
+# `allowed-tools:` frontmatter, so changing what a routine may do is an edit to that file.
 #
-# First-party only (same principle as lint.yml): the Claude Code CLI is installed from
-# npm at a PINNED version — NO third-party marketplace action to trust. Auth is the
-# CLAUDE_CODE_OAUTH_TOKEN repo secret (a Claude subscription token minted with
-# `claude setup-token`).
+# INERT BY DEFAULT: with no CLAUDE_CODE_OAUTH_TOKEN secret each run no-ops with a warning.
 #
-# INERT BY DEFAULT: with no CLAUDE_CODE_OAUTH_TOKEN secret the jobs no-op with a warning
-# (so a fork — or this repo before you opt in — never gets a red X). Add the secret to enable.
-#
-# Report-only + engagement-safe: /tool-scout never installs, runs, or updates an
-# offensive tool (adoption + redup runs stay a manual, attacker-box, never-mid-engagement
-# decision); both routines edit nothing and file a report-first issue.
+# Fri 08:00, 09:00 and 10:00 UTC, one routine per cron. `both` keeps its old meaning,
+# tool-scout + doc-audit; methodology-review runs on its own cron or by name.
 
 on:
   schedule:
-    # Each cron routes to exactly ONE routine via the per-job `github.event.schedule`
-    # gate below. Fri 08:00/09:00 UTC — deliberately off dotfiles-core's Tue 07:00–10:00
-    # cluster and dotfiles-Defense's Wed 08:00, so the fleet never draws on the Claude
-    # subscription at the same time. Staggered an hour apart so no two Opus runs overlap.
-    - cron: "0 8 * * 5" # Fri 08:00 UTC — tool-scout
-    - cron: "0 9 * * 5" # Fri 09:00 UTC — doc-audit
-    - cron: "0 10 * * 5" # Fri 10:00 UTC — methodology-review
+    - cron: "0 8 * * 5" # tool-scout
+    - cron: "0 9 * * 5" # doc-audit
+    - cron: "0 10 * * 5" # methodology-review
   workflow_dispatch:
     inputs:
       routine:
@@ -46,229 +33,46 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Gate: is the auth token configured? Secrets can't be read in a job-level `if`, so a
-  # tiny job exposes presence as an output the real jobs depend on. Absent → warn and skip.
-  preflight:
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    outputs:
-      has_key: ${{ steps.k.outputs.has_key }}
-    steps:
-      - id: k
-        env:
-          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-        run: |
-          if [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then
-            echo "has_key=true" >>"$GITHUB_OUTPUT"
-          else
-            echo "has_key=false" >>"$GITHUB_OUTPUT"
-            echo "::warning::CLAUDE_CODE_OAUTH_TOKEN secret not set — Claude routines are scaffolded but inactive. Add the secret to enable them."
-          fi
-
-  # Offensive tooling scout: reads install/offensive-packages.txt (esp. the # UPSTREAM
-  # go-install list + EOL/rename annotations) and offensive.zsh's HAVE_* set + redup's
-  # updater list, delegates web research to the tool-scout subagent, and files a
-  # report-first issue on new/renamed/EOL tools + redup candidates + stale annotations.
-  # NEVER installs or runs a tool.
   tool-scout:
-    needs: preflight
     if: >-
-      needs.preflight.outputs.has_key == 'true' &&
-      (github.event.schedule == '0 8 * * 5' ||
-       github.event.inputs.routine == 'both' ||
-       github.event.inputs.routine == 'tool-scout')
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+      github.event.schedule == '0 8 * * 5' ||
+      inputs.routine == 'both' ||
+      inputs.routine == 'tool-scout'
+    uses: dotgibson/dotfiles-core/.github/workflows/claude-routines-call.yml@v7
     permissions:
       contents: read
       issues: write
-    env:
+    secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-      ISSUE_TITLE: "tool-scout: weekly offensive tooling scan"
-    steps:
-      # Scheduled runs check out the default branch's tip AT RUN TIME, not at queue time.
-      # `actions/checkout` defaults to `github.sha`, which for a `schedule` event is the tip
-      # as of QUEUING — and GitHub queues cron runs late under load: the 2026-08-28 routines
-      # fired ~11h after their 08:00/09:00/10:00 UTC crons. A run that sits queued while main
-      # moves would audit a tree that is already history and file findings against it.
-      #
-      # This is NOT the cause of dotgibson/dotfiles-Offense#261. That run checked out the
-      # then-current tip (f83ff41) and its report was accurate to the byte; the findings were
-      # simply fixed ~10h later. This is hardening for the delay window, not a fix for #261.
-      #
-      # workflow_dispatch keeps `github.ref` on purpose, so a routine can still be tested from
-      # a branch — forcing main there would silently ignore the ref the operator picked from
-      # the dispatch UI.
-      #
-      # `main` is HARDCODED rather than derived from github.event.repository.default_branch.
-      # actionlint types `github.event` as `any` and does not check the path (verified: a
-      # deliberate `defualt_branch` typo lints clean), so a wrong or absent field would yield
-      # `ref: ''` — and checkout treats empty as "use the default", i.e. exactly the queue-time
-      # behaviour this step exists to replace. That is a hardening step that silently does
-      # nothing, the failure mode _install_apt_absent's comment argues against. A literal
-      # branch name cannot no-op: rename the branch and the checkout fails loudly.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event_name == 'schedule' && 'main' || github.ref }}
-      - name: Load the pinned Claude Code version
-        # Read the canonical pin from the vendored core/ subtree — no hardcoded duplicate to drift.
-        run: grep '^CLAUDE_CODE_VERSION=' core/scripts/tool-versions.env >>"$GITHUB_ENV"
-      - name: Install Claude Code CLI (pinned)
-        # Fail fast if the pin didn't load — never silently fall back to a floating `latest`.
-        run: npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION:?not loaded from core/scripts/tool-versions.env}"
-      - name: Run /tool-scout
-        run: |
-          claude -p "/tool-scout" \
-            --model opus \
-            --permission-mode default \
-            --allowedTools "Task,Read,Grep,Glob,WebSearch,WebFetch" \
-            --output-format text | tee "$RUNNER_TEMP/tool-scout.md"
-      - name: File the report as an issue
-        # GH_TOKEN scoped to just this step (least privilege): only the final `gh` call
-        # needs it, so it isn't exposed to the `claude` routine run above.
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash .github/workflows/file-routine-issue.sh "$ISSUE_TITLE" "$RUNNER_TEMP/tool-scout.md"
+    with:
+      routine: tool-scout
+      issue-title: "tool-scout: weekly offensive tooling scan"
 
-  # Offensive docs auditor: cross-checks the corpus projection into hacktheplanet /
-  # PURPLE-TEAM.md, hand-authored commands vs the corpus, tools in the docs vs
-  # install/offensive-packages.txt, and CLAUDE.md's tree — files a report-first issue.
-  # Inline (no subagent, no web); corpus fixes route upstream to htpx.
   doc-audit:
-    needs: preflight
     if: >-
-      needs.preflight.outputs.has_key == 'true' &&
-      (github.event.schedule == '0 9 * * 5' ||
-       github.event.inputs.routine == 'both' ||
-       github.event.inputs.routine == 'doc-audit')
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+      github.event.schedule == '0 9 * * 5' ||
+      inputs.routine == 'both' ||
+      inputs.routine == 'doc-audit'
+    uses: dotgibson/dotfiles-core/.github/workflows/claude-routines-call.yml@v7
     permissions:
       contents: read
       issues: write
-    env:
+    secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-      ISSUE_TITLE: "doc-audit: weekly offensive docs review"
-    steps:
-      # Scheduled runs check out the default branch's tip AT RUN TIME, not at queue time.
-      # `actions/checkout` defaults to `github.sha`, which for a `schedule` event is the tip
-      # as of QUEUING — and GitHub queues cron runs late under load: the 2026-08-28 routines
-      # fired ~11h after their 08:00/09:00/10:00 UTC crons. A run that sits queued while main
-      # moves would audit a tree that is already history and file findings against it.
-      #
-      # This is NOT the cause of dotgibson/dotfiles-Offense#261. That run checked out the
-      # then-current tip (f83ff41) and its report was accurate to the byte; the findings were
-      # simply fixed ~10h later. This is hardening for the delay window, not a fix for #261.
-      #
-      # workflow_dispatch keeps `github.ref` on purpose, so a routine can still be tested from
-      # a branch — forcing main there would silently ignore the ref the operator picked from
-      # the dispatch UI.
-      #
-      # `main` is HARDCODED rather than derived from github.event.repository.default_branch.
-      # actionlint types `github.event` as `any` and does not check the path (verified: a
-      # deliberate `defualt_branch` typo lints clean), so a wrong or absent field would yield
-      # `ref: ''` — and checkout treats empty as "use the default", i.e. exactly the queue-time
-      # behaviour this step exists to replace. That is a hardening step that silently does
-      # nothing, the failure mode _install_apt_absent's comment argues against. A literal
-      # branch name cannot no-op: rename the branch and the checkout fails loudly.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event_name == 'schedule' && 'main' || github.ref }}
-      - name: Load the pinned Claude Code version
-        # Read the canonical pin from the vendored core/ subtree — no hardcoded duplicate to drift.
-        run: grep '^CLAUDE_CODE_VERSION=' core/scripts/tool-versions.env >>"$GITHUB_ENV"
-      - name: Install Claude Code CLI (pinned)
-        # Fail fast if the pin didn't load — never silently fall back to a floating `latest`.
-        run: npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION:?not loaded from core/scripts/tool-versions.env}"
-      - name: Run /doc-audit
-        run: |
-          claude -p "/doc-audit" \
-            --model opus \
-            --permission-mode default \
-            --allowedTools "Read,Grep,Glob,Bash(git ls-files:*),Bash(ls:*)" \
-            --output-format text | tee "$RUNNER_TEMP/doc-audit.md"
-      - name: File the report as an issue
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash .github/workflows/file-routine-issue.sh "$ISSUE_TITLE" "$RUNNER_TEMP/doc-audit.md"
+    with:
+      routine: doc-audit
+      issue-title: "doc-audit: weekly offensive docs review"
 
-  # Offensive methodology auditor: cross-checks the hand-curated method docs
-  # (hacktheplanet, OFFENSIVE-METHODOLOGY.md, exploitdev, evasion, ippsec) for
-  # deprecated flags / renamed/EOL binaries against install/offensive-packages.txt's
-  # canonical names + annotations — files a report-first issue. Inline (no subagent,
-  # no web); SKIPS the # companion:gen marker regions (machine-generated from htpx).
   methodology-review:
-    needs: preflight
-    # `both` keeps its original meaning — tool-scout + doc-audit, the pair that runs
-    # together — matching dotfiles-core's dispatch semantics; methodology-review is
-    # selected on its own cron or explicitly by name (so `both` never means "all three").
     if: >-
-      needs.preflight.outputs.has_key == 'true' &&
-      (github.event.schedule == '0 10 * * 5' ||
-       github.event.inputs.routine == 'methodology-review')
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+      github.event.schedule == '0 10 * * 5' ||
+      inputs.routine == 'methodology-review'
+    uses: dotgibson/dotfiles-core/.github/workflows/claude-routines-call.yml@v7
     permissions:
       contents: read
       issues: write
-    env:
+    secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-      ISSUE_TITLE: "methodology-review: weekly offensive-docs tooling audit"
-    steps:
-      # Scheduled runs check out the default branch's tip AT RUN TIME, not at queue time.
-      # `actions/checkout` defaults to `github.sha`, which for a `schedule` event is the tip
-      # as of QUEUING — and GitHub queues cron runs late under load: the 2026-08-28 routines
-      # fired ~11h after their 08:00/09:00/10:00 UTC crons. A run that sits queued while main
-      # moves would audit a tree that is already history and file findings against it.
-      #
-      # This is NOT the cause of dotgibson/dotfiles-Offense#261. That run checked out the
-      # then-current tip (f83ff41) and its report was accurate to the byte; the findings were
-      # simply fixed ~10h later. This is hardening for the delay window, not a fix for #261.
-      #
-      # workflow_dispatch keeps `github.ref` on purpose, so a routine can still be tested from
-      # a branch — forcing main there would silently ignore the ref the operator picked from
-      # the dispatch UI.
-      #
-      # `main` is HARDCODED rather than derived from github.event.repository.default_branch.
-      # actionlint types `github.event` as `any` and does not check the path (verified: a
-      # deliberate `defualt_branch` typo lints clean), so a wrong or absent field would yield
-      # `ref: ''` — and checkout treats empty as "use the default", i.e. exactly the queue-time
-      # behaviour this step exists to replace. That is a hardening step that silently does
-      # nothing, the failure mode _install_apt_absent's comment argues against. A literal
-      # branch name cannot no-op: rename the branch and the checkout fails loudly.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event_name == 'schedule' && 'main' || github.ref }}
-      - name: Load the pinned Claude Code version
-        # Read the canonical pin from the vendored core/ subtree — no hardcoded duplicate to drift.
-        run: grep '^CLAUDE_CODE_VERSION=' core/scripts/tool-versions.env >>"$GITHUB_ENV"
-      - name: Install Claude Code CLI (pinned)
-        # Fail fast if the pin didn't load — never silently fall back to a floating `latest`.
-        run: npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION:?not loaded from core/scripts/tool-versions.env}"
-      - name: Run /methodology-review
-        run: |
-          # opus, matching the other two routines — and the history, because reverting to
-          # the default otherwise reads as churn. The account's cybersecurity safety filter
-          # blocked the *Opus* request for this routine at the API level (issue #112 — a
-          # request-level block, not a model refusal; the prompt was already heavily framed
-          # as opaque-string doc-hygiene), so this job was pinned to sonnet as a workaround
-          # and ran fine on it for a while. The filter has since caught sonnet too, with
-          # REWORDED text (issue #177) — so the pin bought nothing and only cost this
-          # routine the model the other two get. Back to opus for parity: if the filter is
-          # going to block the work, it should block it on the model we actually want.
-          # The real fix stays account-level — the cyber-use-case exemption
-          # (https://claude.com/form/cyber-use-case) or the Cyber Verification Program
-          # (https://support.claude.com/en/articles/14604842-real-time-cyber-safeguards-on-claude).
-          # Until one lands, file-routine-issue.sh classifies ANY blocked or failed run by
-          # shape and files it as a distinctly-titled advisory instead of a fake report, so
-          # a block shows up as a block whichever model it lands on (and
-          # test/check-routine-filter.sh keeps that classifier honest across rewords).
-          claude -p "/methodology-review" \
-            --model opus \
-            --permission-mode default \
-            --allowedTools "Read,Grep,Glob,Bash(git ls-files:*),Bash(ls:*)" \
-            --output-format text | tee "$RUNNER_TEMP/methodology-review.md"
-      - name: File the report as an issue
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash .github/workflows/file-routine-issue.sh "$ISSUE_TITLE" "$RUNNER_TEMP/methodology-review.md"
+    with:
+      routine: methodology-review
+      issue-title: "methodology-review: weekly offensive-docs tooling audit"
