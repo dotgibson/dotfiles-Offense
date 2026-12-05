@@ -1,10 +1,15 @@
 # CLAUDE.md — dotfiles-Offense
 
-Project memory for Claude Code, auto-loaded every session. For the shared Core
-rules (the load order, the "is it Core?" test, the manifest contract) see
-dotfiles-core's [`README.md`](https://github.com/dotgibson/dotfiles-core/blob/main/README.md) and
-[`CONTRIBUTING.md`](https://github.com/dotgibson/dotfiles-core/blob/main/CONTRIBUTING.md) — upstream, not in `core/`, which
-vendors only what a machine actually runs.
+Project memory for Claude Code, auto-loaded every session. The rules every dotgibson
+repo shares (the system and its layers, `core/` being read-only, the `make` vocabulary,
+no tooling attribution, commit conventions) are vendored from Core and pulled in here:
+
+@core/CLAUDE.fleet.md
+
+This file says only what is true of this repo. For the Core rules that are not fleet-wide
+(the load order, the manifest contract) see dotfiles-core's
+[`README.md`](https://github.com/dotgibson/dotfiles-core/blob/main/README.md) and
+[`CONTRIBUTING.md`](https://github.com/dotgibson/dotfiles-core/blob/main/CONTRIBUTING.md).
 
 ## What this repo is
 
@@ -25,9 +30,7 @@ opt-in.
 
 ## The rule that bites
 
-`core/` is a **vendored copy of [dotfiles-core](https://github.com/dotgibson/dotfiles-core)** — *not*
-editable here; changes under `core/` are overwritten on the next sync. Edit shared
-Core config **in dotfiles-core**, `make audit`, then `make sync` there.
+`core/` is vendored Core and read-only here: fix it upstream (see the fleet rules above).
 
 It arrives here **by fan-out only**: a dotfiles-core release opens a `core.lock`-bump PR
 in this repo automatically. There is no local pull any more — `make core-sync` reports
