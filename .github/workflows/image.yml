@@ -211,10 +211,17 @@ jobs:
         if: env.PUBLISH == 'true'
         # Same arguments as the tested build, so BuildKit serves every layer from cache: what
         # is pushed is what was just smoke-tested, not a second, untested build.
+        # SBOM for :slim only. :full's SPDX document is larger than the 80 MiB BuildKit allows
+        # for an attestation, so its push failed with "sbom.spdx.json exceeds 83886080
+        # bytes" (first publish, v1.3.150). It still gets provenance and a cosign signature.
+        env:
+          FLAVOR: ${{ matrix.flavor }}
         run: |
           mapfile -t args <"$RUNNER_TEMP/build-args"
+          sbom=true
+          [[ "$FLAVOR" == full ]] && sbom=false
           docker buildx build "${args[@]}" \
-            --provenance=mode=max --sbom=true \
+            --provenance=mode=max --sbom="$sbom" \
             --output "type=image,name=$IMAGE,push-by-digest=true,name-canonical=true,push=true" \
             --metadata-file "$RUNNER_TEMP/meta.json" .
           digest="$(jq -r '."containerimage.digest"' "$RUNNER_TEMP/meta.json")"
