@@ -74,6 +74,10 @@ release line.
 
 ### Fixed
 
+- **`bootstrap.sh` wired the field references and the `prefix + e` popup twice.** The
+  `bootstrap_wire_pre_loader` block that links `~/hacktheplanet`/`exploitdev`/`evasion`/
+  `ippsec`, the companion and `tmux-eng.sh` was duplicated (harmless — `blib_link` is
+  idempotent — but misleading). Collapsed to one block, which now also links `~/ad`.
 - **`aliases.md` now gives an override location that works**
   ([#348](https://github.com/dotgibson/dotfiles-Offense/issues/348)). It told you to override
   `$ENGAGEMENTS_DIR` and the other data paths in `99-local.zsh`. But this stage applies their
@@ -631,6 +635,26 @@ on every `companion-sync`, and the corpus is authoritative when they disagree.
 
 ### Added
 
+- **Lab-in-a-box: practice-box workspaces for daily HTB/cert prep.** `mklab <box>
+  [target] [platform]` creates a workspace under a new `$LABS_DIR` (default `~/labs`,
+  kept separate from `$ENGAGEMENTS_DIR` so client and practice data never share a tree)
+  and **seeds the single target into `scope/scope.txt`**, so the scope guard passes that
+  box with no edit while still failing closed for anything else. It also seeds a
+  cert-tagged write-up scaffold from the new `offensive/templates/writeup.md`. `labs` is
+  the fzf switcher (the practice twin of `eng`). `vpnup [profile]` / `vpndown` bring the
+  HTB/PG OpenVPN tunnel up (reading `$ATTACKBOX_VPN`) and down, waiting for the tun and
+  printing your attack IP. `labbox` wraps the `attackbox` launcher at the lab tree with
+  `--vpn` under its own container name, so a lab box and a client box run side by side.
+  All of it rides the existing `$ENGAGEMENT` machinery (scope guard, `note`, `nmapsweep`,
+  `mkreport`). `openvpn` and `attackbox` added to `install/tools.lst`; `labs/` added to
+  `.gitignore` as a backstop.
+- **AD & Entra ID attack-path field reference (`ad`).** A fifth vim-folded reference,
+  `offensive/activedirectory` (symlinked to `~/ad`): recon → AS-REP/Kerberoast →
+  ACL/DACL abuse → Shadow Credentials & delegation (constrained, RBCD) → AD CS ESC1–16 →
+  NTLM relay & coercion → on-host credential access/DCSync → lateral/tickets →
+  domain/forest trusts → the Entra/M365 tenant layer (device-code, PRT/token abuse,
+  ROADtools). The flat superset that gathers the AD slice `hacktheplanet` and the
+  `companion` corpus cover piecemeal; cross-links the companion ids and `PURPLE-TEAM.md`.
 - **The attack box image.** `image/Containerfile` builds Kali rolling +
   dotfiles-Debian + this layer into one OCI image, published to
   `ghcr.io/dotgibson/attackbox` as `slim` (shell, references, scope guard,

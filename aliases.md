@@ -29,6 +29,8 @@ too late. `$DOTFILES_OFFENSE` is resolved, not defaulted.
 | Variable            | Default                | What it is                                                                                     |
 | ------------------- | ---------------------- | ---------------------------------------------------------------------------------------------- |
 | `$ENGAGEMENTS_DIR`  | `~/engagements`        | Engagement data root — deliberately **outside** the repo so client material is never committed |
+| `$LABS_DIR`         | `~/labs`               | Practice-box root (`mklab` / `labs`) — kept separate from client engagements, also outside the repo |
+| `$ATTACKBOX_VPN`    | `~/.config/attackbox/vpn` | VPN profile dir `vpnup` reads (`*.ovpn`); shared with the attack box's mount                 |
 | `$SECLISTS_DIR`     | `/usr/share/seclists`  | SecLists install path (Kali default); the `seclists` alias `cd`s here                          |
 | `$WORDLISTS_DIR`    | `/usr/share/wordlists` | Kali's packaged wordlist tree (rockyou et al.)                                                 |
 | `$DOTFILES_OFFENSE` | this checkout          | Resolved from the `85-offensive.zsh` symlink, so it is right wherever you cloned it            |
@@ -50,7 +52,7 @@ too late. `$DOTFILES_OFFENSE` is resolved, not defaulted.
 
 ### Cheat Sheet Openers
 
-Each `~/<name>` is a symlink to a file **tracked in this public repo**, so the four
+Each `~/<name>` is a symlink to a file **tracked in this public repo**, so the five
 vim-folded references open **read-only** by default — an errant `:w` would otherwise
 commit whatever is in the buffer. Pass `-w` to edit the reference itself.
 To fill in real target values, `sed` a copy into `$ENGAGEMENT` (recipe at the top of
@@ -62,6 +64,7 @@ To fill in real target values, `sed` a copy into `$ENGAGEMENT` (recipe at the to
 | `xdev` / `xdev -w`   | ExploitDev — stack/SEH overflows, shellcode, DEP/ASLR                                                             | `~/exploitdev`    |
 | `evade` / `evade -w` | Evasion — AV/AMSI/AppLocker bypass, process injection                                                             | `~/evasion`       |
 | `ipp` / `ipp -w`     | IppSec — engagement methodology & recon loop                                                                      | `~/ippsec`        |
+| `ad` / `ad -w`       | ActiveDirectory — AD & Entra ID attack paths (ADCS ESCs, Kerberos/delegation, ACL abuse, relay, trusts, Entra)    | `~/ad`            |
 | `htpx`               | Companion — ATT&CK-tagged red↔blue corpus (fzf: pick → preview attack beside detection → fill `{{slots}}` → clip) | `~/companion`     |
 
 ### Scope Guard
@@ -118,6 +121,11 @@ does **not** redirect into `$ENGAGEMENT` even when that is set.
 | `nmapsweep <target>`                        | `nmap -sCV -T4 -oA nmap/<target>` into `./nmap/` (`/` and `:` each sanitized to `_`)                                                                                                           |
 | `bhce <dc> <user> <pass\|:NThash\|op://path\|-> [domain]` | BloodHound CE collection via `nxc ldap`, output to `loot/bloodhound/`                                                                                                                          |
 | `mkengagement <name>`                       | Create dated engagement workspace — creates `scope/scope.txt` first for ROE                                                                                                                    |
+| `mklab <box> [target] [platform]`           | Create a practice-box workspace under `$LABS_DIR`; seeds the target into `scope.txt` (scope guard then passes it) and a cert-tagged `writeup.md`; sets `$ENGAGEMENT`                            |
+| `labs`                                      | fzf picker to jump between practice boxes; sets `$ENGAGEMENT` (the lab twin of `eng`)                                                                                                          |
+| `vpnup [profile]`                           | Bring up a lab/engagement OpenVPN tunnel from `$ATTACKBOX_VPN` (sudo; daemon), wait for the tun, print your attack IP; requires `openvpn`                                                      |
+| `vpndown`                                   | Tear down the tunnel `vpnup` started (by its pidfile)                                                                                                                                          |
+| `labbox [args…]`                            | Stand up/rejoin the attack box aimed at `$LABS_DIR` with `--vpn`, under its own container name; thin wrapper over the `attackbox` launcher (must be on PATH)                                   |
 | `mkreport [dir]`                            | Build the report from `report/*.md` findings into `report/build/` (Markdown, HTML, PDF, ATT&CK layer); `--check` validates only, `--draft` builds despite errors. See `offensive/reporting/README.md` |
 | `eng`                                       | fzf picker to jump between existing engagements; sets `$ENGAGEMENT`                                                                                                                            |
 | `logshell`                                  | Record terminal session via `script` to `notes/session-<timestamp>.log`                                                                                                                        |

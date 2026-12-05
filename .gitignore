@@ -10,10 +10,12 @@
 # nothing — a silently dead rule. Every comment below is therefore on its own line.
 
 # ── engagement / client data — hard block ────────────────────────────────────
-# These are the directory names `mkengagement` actually creates (see
-# offensive/offensive.zsh and offensive/templates/engagement.md). Keep all three
+# These are the directory names `mkengagement` and `mklab` actually create (see
+# offensive/offensive.zsh and offensive/templates/engagement.md). Keep them
 # in step: a name that drifts in one is a name this backstop stops covering.
+# `labs/` is the practice-box root ($LABS_DIR); its subdirs reuse the names below.
 engagements/
+labs/
 scope/
 recon/
 scans/

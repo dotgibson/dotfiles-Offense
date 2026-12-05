@@ -165,9 +165,13 @@ band 85, linked as `85-offensive.zsh` — so your OS layer's paths and clipboard
 first and a machine override still wins:
 
 - `offensive/offensive.zsh` — the role-stage helpers (`mkengagement`, `eng`,
-  `logshell`, `nmapsweep`, `bhce`, …), each `HAVE_*`-guarded — no exploit code
-- `offensive/hacktheplanet`, `ippsec`, `exploitdev`, `evasion` — the vim-folded
-  field references (`htp` / `ipp` / `xdev` / `evade`)
+  `logshell`, `nmapsweep`, `bhce`, …), each `HAVE_*`-guarded — no exploit code. Plus the
+  **lab-in-a-box** helpers for daily HTB/cert practice: `mklab`/`labs` (practice-box
+  workspaces under `~/labs`, scope pre-seeded to the target), `vpnup`/`vpndown` (the lab
+  VPN), and `labbox` (the attack box aimed at the lab tree)
+- `offensive/hacktheplanet`, `ippsec`, `exploitdev`, `evasion`, `activedirectory` — the
+  vim-folded field references (`htp` / `ipp` / `xdev` / `evade` / `ad`, the last covering
+  AD & Entra ID attack paths)
 - `offensive/companion/` — the ATT&CK-tagged red↔blue corpus, a **vendored
   subtree of [htpx](https://github.com/dotgibson/htpx)** (browsed with `htpx`)
 - `PURPLE-TEAM.md` — the defensive mirror of `hacktheplanet` (Splunk/Sentinel)
