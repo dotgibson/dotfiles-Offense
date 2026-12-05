@@ -93,8 +93,9 @@ end-to-end test of both of them on a clean Kali.
 `.github/workflows/image.yml` builds both flavors on native amd64 and arm64
 runners, runs `test/check-image.sh` against each, and on a release tag, the
 weekly schedule or a manual run, pushes them to GHCR. Each published manifest
-is signed with cosign (keyless) and carries SBOM and SLSA provenance
-attestations. Verify before you trust a pull:
+is signed with cosign (keyless) and carries SLSA provenance; `slim` also
+carries an SBOM (`full`'s is over BuildKit's 80 MiB attestation limit).
+Verify before you trust a pull:
 
 ```sh
 cosign verify ghcr.io/dotgibson/attackbox:slim \
