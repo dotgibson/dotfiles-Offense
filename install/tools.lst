@@ -60,6 +60,9 @@ amass
 sliver-client           # apt: sliver — backs the `sliver` alias
 msfconsole              # apt: metasploit-framework — backs the `msf` alias
 
+# ── VPN / lab connectivity ─────────────────────────────────────────────────────
+openvpn                 # HAVE_OPENVPN — vpnup/vpndown bring up the HTB/PG lab tunnel
+
 # ── Cracking ──────────────────────────────────────────────────────────────────
 hashcat
 john                    # apt: john (john-the-ripper)
@@ -68,3 +71,7 @@ john                    # apt: john (john-the-ripper)
 hexyl                   # hex viewer; detect-only (dotgibson/dotfiles-core#395)
 searchsploit            # apt: exploitdb — redup refreshes its exploit-DB
 script                  # util-linux; logshell's audit-trail recorder
+# Not a package — this repo's own host launcher (image/attackbox), installed to
+# ~/.local/bin from the image. labbox invokes it by bare name, so the probe belongs
+# here; a box without it reports the miss instead of labbox dying "command not found".
+attackbox               # the attack-box host launcher — labbox wraps it for the lab tree

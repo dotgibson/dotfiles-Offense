@@ -512,26 +512,12 @@ bootstrap_wire_pre_loader() {
   # `blib_want tmux` so --skip tmux / --only … behave consistently with Core's own wiring.
   blib_want tmux && [[ -f "$DOTFILES/offensive/tmux/tmux-eng.sh" ]] && blib_link "$DOTFILES/offensive/tmux/tmux-eng.sh" "$CONFIG/tmux/tmux-eng.sh"
 
-  # CTF/HTB cheatsheet + companion field references — surfaced at ~/ for htp/xdev/evade/ipp.
+  # CTF/HTB cheatsheet + companion field references — surfaced at ~/ for htp/xdev/evade/ipp/ad.
   [[ -f "$DOTFILES/offensive/hacktheplanet" ]] && blib_link "$DOTFILES/offensive/hacktheplanet" "$HOME/hacktheplanet"
   [[ -f "$DOTFILES/offensive/exploitdev" ]] && blib_link "$DOTFILES/offensive/exploitdev" "$HOME/exploitdev"
   [[ -f "$DOTFILES/offensive/evasion" ]] && blib_link "$DOTFILES/offensive/evasion" "$HOME/evasion"
   [[ -f "$DOTFILES/offensive/ippsec" ]] && blib_link "$DOTFILES/offensive/ippsec" "$HOME/ippsec"
-  # The structured red<->blue companion (the `htpx` browser + its entries/ tree).
-  # Linked as a directory so htpx resolves entries/ relative to itself; run via `htpx`.
-  [[ -d "$DOTFILES/offensive/companion" ]] && blib_link "$DOTFILES/offensive/companion" "$HOME/companion"
-
-  # The `prefix + e` popup script. It CANNOT live under $CONFIG/tmux/scripts — that path
-  # is a whole-dir symlink to core/tmux/scripts (Core-owned, no offensive script) — so
-  # link it a level up, beside tmux.conf, and the binding points there. Gated on
-  # `blib_want tmux` so --skip tmux / --only … behave consistently with Core's own wiring.
-  blib_want tmux && [[ -f "$DOTFILES/offensive/tmux/tmux-eng.sh" ]] && blib_link "$DOTFILES/offensive/tmux/tmux-eng.sh" "$CONFIG/tmux/tmux-eng.sh"
-
-  # CTF/HTB cheatsheet + companion field references — surfaced at ~/ for htp/xdev/evade/ipp.
-  [[ -f "$DOTFILES/offensive/hacktheplanet" ]] && blib_link "$DOTFILES/offensive/hacktheplanet" "$HOME/hacktheplanet"
-  [[ -f "$DOTFILES/offensive/exploitdev" ]] && blib_link "$DOTFILES/offensive/exploitdev" "$HOME/exploitdev"
-  [[ -f "$DOTFILES/offensive/evasion" ]] && blib_link "$DOTFILES/offensive/evasion" "$HOME/evasion"
-  [[ -f "$DOTFILES/offensive/ippsec" ]] && blib_link "$DOTFILES/offensive/ippsec" "$HOME/ippsec"
+  [[ -f "$DOTFILES/offensive/activedirectory" ]] && blib_link "$DOTFILES/offensive/activedirectory" "$HOME/ad"
   # The structured red<->blue companion (the `htpx` browser + its entries/ tree).
   # Linked as a directory so htpx resolves entries/ relative to itself; run via `htpx`.
   [[ -d "$DOTFILES/offensive/companion" ]] && blib_link "$DOTFILES/offensive/companion" "$HOME/companion"

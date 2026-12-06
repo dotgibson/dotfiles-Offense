@@ -52,6 +52,9 @@ _have amass        && HAVE_AMASS=1
 # C2 / emulation
 _have sliver-client && HAVE_SLIVER=1
 _have msfconsole    && HAVE_MSF=1
+# VPN — lab/engagement connectivity (HTB/PG push an OpenVPN profile). WireGuard's
+# wg-quick is the other backend, but the lab helpers drive openvpn, so that's the probe.
+_have openvpn      && HAVE_OPENVPN=1
 # No HAVE_CALDERA probe — but NOT because the binary is missing: the kali package does
 # install /usr/bin/caldera, so `_have caldera` would fire fine. The reason is
 # install/tools.lst's actual membership rule: a tool earns a probe only when THIS file
@@ -98,9 +101,19 @@ alias offsync='cd "$DOTFILES_OFFENSE"'
 
 # ── Engagement workspace root (OUTSIDE the repo — keep it that way) ───────────
 : "${ENGAGEMENTS_DIR:=$HOME/engagements}"
+# Practice-box workspaces (HTB/PG/CTF, cert prep) live in their OWN root so client
+# engagement data and lab notes never share a tree — a lab is authorized against ONE
+# target under a platform's terms, an engagement against a client's ROE, and conflating
+# the two is how a stray `note` lands practice chatter in client loot (or worse). Both
+# feed the same $ENGAGEMENT machinery (scope guard, note, nmapsweep, mkreport); the split
+# is where they're stored, not how they're driven. ~/labs is also .gitignored by the repo.
+: "${LABS_DIR:=$HOME/labs}"
 : "${SECLISTS_DIR:=/usr/share/seclists}"          # Kali default install path
 : "${WORDLISTS_DIR:=/usr/share/wordlists}"
-export ENGAGEMENTS_DIR SECLISTS_DIR WORDLISTS_DIR
+# VPN profile dir the lab launcher reads (HTB/PG .ovpn). Shared default with the
+# attackbox launcher's ATTACKBOX_VPN so the same folder works bare-metal and in a box.
+: "${ATTACKBOX_VPN:=${XDG_CONFIG_HOME:-$HOME/.config}/attackbox/vpn}"
+export ENGAGEMENTS_DIR LABS_DIR SECLISTS_DIR WORDLISTS_DIR ATTACKBOX_VPN
 
 # _eng_writeroot — resolve the directory an engagement-data helper may write to,
 # or REFUSE. Prints the root on stdout; on refusal explains why on stderr and
@@ -200,8 +213,8 @@ hethttp() {
 }
 # SecLists fast-path: jump to the wordlist tree with your fzf preview stack.
 [[ -d "$SECLISTS_DIR" ]] && alias seclists='cd "$SECLISTS_DIR"'
-# ── the vim-folded field references (htp / xdev / evade / ipp) ────────────────
-# _ref_open <path> [-w] — open one of the four references. READ-ONLY BY DEFAULT.
+# ── the vim-folded field references (htp / xdev / evade / ipp / ad) ───────────
+# _ref_open <path> [-w] — open one of the five references. READ-ONLY BY DEFAULT.
 #
 # Each ~/<name> is a symlink to a file TRACKED in this public repo, so an errant
 # `:w` commits whatever is in the buffer — and hacktheplanet's own "target fill"
@@ -238,6 +251,9 @@ _ref_open() {
 # The IppSec method — workflow habits + signature moves (the altitude above the
 # command refs: the recon loop, shell stabilization, the scripted pseudo-shell).
 [[ -f "$HOME/ippsec" ]]        && ipp()   { _ref_open "$HOME/ippsec" "$@" }
+# Active Directory & Entra ID attack paths — the on-prem-to-cloud altitude (ADCS ESCs,
+# Kerberos/delegation, ACL abuse, NTLM relay, trusts, Entra token/PRT abuse). Same fold UX.
+[[ -f "$HOME/ad" ]]            && ad()    { _ref_open "$HOME/ad" "$@" }
 # The structured companion (the experimental sibling of the flat refs above):
 # fuzzy-pick an attack, preview it beside its paired blue detection, fill the
 # {{slots}} from $RHOST/$LHOST/... and copy. A function so args pass through and
@@ -390,6 +406,166 @@ eng() {
   [[ -z "$sel" ]] && return 0
   cd "$sel" || return 1
   export ENGAGEMENT="$sel"
+}
+
+# ── Lab-in-a-box: practice-box workspaces (HTB / PG / CTF, cert prep) ──────────
+# The daily-driver twin of mkengagement, for the no-client case. A practice box is
+# authorized against ONE target under a platform's terms, so the workspace SEEDS that
+# target into scope.txt — the scope guard then passes for it immediately, with no hand
+# edit, while still failing closed for anything else. Everything downstream ($ENGAGEMENT,
+# note, nmapsweep, bhce, mkreport) just works, because a lab sets $ENGAGEMENT the same
+# way an engagement does; only the storage root differs ($LABS_DIR, not $ENGAGEMENTS_DIR).
+#
+# Usage: mklab <box> [target-ip|host] [platform]
+#   mklab Forest 10.10.10.161 htb        → ~/labs/forest, scope seeded to 10.10.10.161
+#   mklab support                        → ~/labs/support, scope EMPTY (fill before scanning)
+mklab() {
+  emulate -L zsh
+  [[ -z "$1" ]] && { echo "Usage: mklab <box> [target-ip|host] [platform]" >&2; return 1; }
+  local box slug root target platform tmpl
+  box="$1"; target="${2:-}"; platform="${3:-lab}"
+  slug=$(echo "$box" | tr '[:upper:] ' '[:lower:]_' | tr -cd '[:alnum:]_-')
+  [[ -n "$slug" ]] || { echo "mklab: '$box' has no usable name characters" >&2; return 1; }
+  root="$LABS_DIR/$slug"
+  if [[ -d "$root" ]]; then
+    echo "lab already exists: $root"; cd "$root" || return 1; export ENGAGEMENT="$root"; return 0
+  fi
+  mkdir -p "$root"/{scope,recon,loot/{creds,hashes},web,exploit} || return 1
+  # scope.txt in the grammar scope-guard.py parses: the target (if given) goes straight
+  # on the IN SCOPE line so the guard proves it without an edit. No target → empty IN
+  # SCOPE, which the guard REFUSES — correct, you haven't said what you're allowed to hit.
+  cat > "$root/scope/scope.txt" <<EOF
+LAB        : $box
+PLATFORM   : $platform
+CREATED    : $(date -Iseconds)
+AUTH REF   : practice target under the $platform platform's terms of service
+
+IN SCOPE   : ${target}
+OUT SCOPE  :
+CONSTRAINTS: practice box — treat the platform's ToS as the ROE
+EOF
+  # Seed a cert-tagged write-up scaffold from the template (the shell twin of mkreport's
+  # finding.md): the half-written page you fill as you go, and the future write-up
+  # pipeline's input. Fall back to the in-repo copy if the role-layer link isn't wired.
+  tmpl="${XDG_CONFIG_HOME:-$HOME/.config}/offensive/templates/writeup.md"
+  [[ -r "$tmpl" ]] || tmpl="$DOTFILES_OFFENSE/offensive/templates/writeup.md"
+  if [[ -r "$tmpl" ]]; then
+    sed -e "s|{{BOX}}|$box|g" -e "s|{{PLATFORM}}|$platform|g" -e "s|{{TARGET}}|${target:-TBD}|g" \
+        -e "s|{{DATE}}|$(date +%F)|g" "$tmpl" > "$root/writeup.md"
+  else
+    : > "$root/writeup.md"
+  fi
+  : > "$root/notes.md"
+  cd "$root" || return 1
+  export ENGAGEMENT="$root"
+  echo "✓ lab at $root  (\$ENGAGEMENT set)"
+  if [[ -n "$target" ]]; then
+    echo "  → target $target is in scope; scan away. notes.md / writeup.md are ready."
+  else
+    echo "  → scope/scope.txt has an EMPTY IN SCOPE — add the target before any scanner runs."
+  fi
+}
+
+# labs — fzf-jump between practice boxes (the lab twin of `eng`). Preview the scope card.
+labs() {
+  emulate -L zsh
+  [[ -d "$LABS_DIR" ]] || { echo "no $LABS_DIR yet — run mklab <box>" >&2; return 1; }
+  local sel prev
+  # Same batcat-vs-bat trap eng() documents: resolve the pager binary, don't bake `bat`.
+  if [[ -n ${BAT_BIN:-} ]]; then
+    prev="$BAT_BIN --color=always {}/scope/scope.txt 2>/dev/null || ls -la {}"
+  else
+    prev="cat {}/scope/scope.txt 2>/dev/null || ls -la {}"
+  fi
+  sel=$(find "$LABS_DIR" -mindepth 1 -maxdepth 1 -type d 2>/dev/null \
+        | sort \
+        | fzf --prompt="Lab ❯ " --preview="$prev")
+  [[ -z "$sel" ]] && return 0
+  cd "$sel" || return 1
+  export ENGAGEMENT="$sel"
+}
+
+# vpnup [profile] — bring up a lab/engagement OpenVPN tunnel and report your attack IP.
+# Reads $ATTACKBOX_VPN (the same folder the attack box mounts). With no arg it uses the
+# only *.ovpn there, or fzf-picks when there are several; an arg matches a profile name
+# or a literal path. Runs openvpn as root (tun needs it), waits for tun0, prints `lhost`.
+# Pair with vpndown. State (pid/log) lives in XDG state, never in engagement data.
+vpnup() {
+  emulate -L zsh
+  [[ -n ${HAVE_OPENVPN:-} ]] || { echo "vpnup needs openvpn" >&2; return 1; }
+  local prof="${1:-}" statedir pid log i ip
+  statedir="${XDG_STATE_HOME:-$HOME/.local/state}/attackbox"; mkdir -p "$statedir"
+  pid="$statedir/vpn.pid"; log="$statedir/vpn.log"
+  if [[ -f "$pid" ]] && kill -0 "$(cat "$pid" 2>/dev/null)" 2>/dev/null; then
+    echo "vpnup: a tunnel is already up (pid $(cat "$pid")) — vpndown first, or check \`lhost\`" >&2
+    return 1
+  fi
+  if [[ -z "$prof" ]]; then
+    local -a ovpns=("$ATTACKBOX_VPN"/*.ovpn(N))
+    if (( ${#ovpns} == 0 )); then
+      echo "vpnup: no *.ovpn in $ATTACKBOX_VPN — drop your HTB/PG profile there, or pass a path" >&2
+      return 1
+    elif (( ${#ovpns} == 1 )); then
+      prof="${ovpns[1]}"
+    elif command -v fzf >/dev/null 2>&1; then
+      prof=$(printf '%s\n' "${ovpns[@]}" | fzf --prompt="VPN profile ❯ ") || return 1
+      [[ -n "$prof" ]] || return 0
+    else
+      echo "vpnup: several profiles in $ATTACKBOX_VPN — name one: vpnup <profile>" >&2
+      printf '  %s\n' "${ovpns[@]:t:r}" >&2
+      return 1
+    fi
+  elif [[ ! -r "$prof" ]]; then
+    # Not a readable path — treat it as a profile NAME under $ATTACKBOX_VPN.
+    local -a m=("$ATTACKBOX_VPN"/"$prof"*.ovpn(N))
+    (( ${#m} )) || { echo "vpnup: no profile matching '$prof' in $ATTACKBOX_VPN" >&2; return 1; }
+    prof="${m[1]}"
+  fi
+  echo ":: openvpn ${prof:t}  (sudo; log → $log)"
+  sudo openvpn --config "$prof" --daemon --log "$log" --writepid "$pid" || {
+    echo "vpnup: openvpn failed to start — see $log" >&2; return 1; }
+  # Wait for the tun to come up rather than returning before the route exists.
+  for i in {1..20}; do
+    ip=$(lhost 2>/dev/null) && [[ -n "$ip" ]] && { echo "✓ tunnel up — your attack IP is $ip (\`lhost\`)"; return 0; }
+    sleep 1
+  done
+  echo "vpnup: tunnel started but no tun/VPN IP yet after 20s — check $log (\`lhost\` once it's up)" >&2
+}
+
+# vpndown — tear down the tunnel vpnup started (by its pidfile).
+vpndown() {
+  emulate -L zsh
+  local statedir pid
+  statedir="${XDG_STATE_HOME:-$HOME/.local/state}/attackbox"
+  pid="$statedir/vpn.pid"
+  [[ -f "$pid" ]] || { echo "vpndown: no tunnel recorded (no $pid)" >&2; return 1; }
+  local p; p=$(cat "$pid" 2>/dev/null)
+  if [[ -n "$p" ]] && kill -0 "$p" 2>/dev/null; then
+    sudo kill "$p" && echo "✓ tunnel down (pid $p)"
+  else
+    echo "vpndown: recorded pid $p is not running — clearing stale pidfile" >&2
+  fi
+  rm -f "$pid"
+}
+
+# labbox [args…] — stand up (or rejoin) the attack box aimed at the LAB tree, with the
+# VPN wired, under its own container name so a lab box and a client engagement box can
+# run side by side. Thin wrapper over the `attackbox` host launcher (it owns the engine,
+# the mounts, the tmux join) — labbox only points it at $LABS_DIR, adds --vpn unless you
+# chose a network mode yourself, and renames the container. Needs `attackbox` on PATH
+# (install it from the image — see image/attackbox). `_have` is gone by now, so probe live.
+labbox() {
+  emulate -L zsh
+  command -v attackbox >/dev/null 2>&1 || {
+    echo "labbox needs the \`attackbox\` launcher on PATH — install it from the image (image/attackbox header)" >&2
+    return 1
+  }
+  # Only add --vpn when the caller hasn't picked a networking mode: attackbox refuses
+  # --vpn together with --host-net, so forcing it would break an explicit --host-net.
+  local a net=0
+  for a in "$@"; do [[ "$a" == (--vpn|--host-net) ]] && net=1; done
+  local -a pre=(); (( net )) || pre=(--vpn)
+  ATTACKBOX_DATA="$LABS_DIR" ATTACKBOX_NAME="${LABBOX_NAME:-lab}" attackbox "${pre[@]}" "$@"
 }
 
 # logshell — record a full terminal session into the engagement's notes for the
