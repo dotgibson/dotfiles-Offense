@@ -1,0 +1,5 @@
+{
+  "name": "smb-pipe",
+  "pipename": "<PIPE_NAME>",
+  "_note": "Egress-less internal C2: a child beacon binds this named pipe and links to a parent that already has egress (link <host> <pipe> from the parent). Pick a pipe name that blends with host IPC; the DEFAULT names are a Sysmon 17/18 IOC (blue: «smb-beacon-namedpipe»). ATT&CK T1090.001."
+}

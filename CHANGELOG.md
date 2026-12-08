@@ -635,6 +635,18 @@ on every `companion-sync`, and the corpus is authoritative when they disagree.
 
 ### Added
 
+- **C2 quick-start pack: Sliver + AdaptixC2 team servers in one verb.** `c2up
+  [sliver|adaptix]` stands a C2 team server up **inside the active engagement**
+  (`$ENGAGEMENT/c2/<fw>/`), logged and PID-tracked, and seeds its listener-profile
+  starting points from the new `offensive/templates/c2/` (`sliver-listeners.sliver`,
+  `adaptix-profile.json`, `adaptix-listener-{http,smb}.json`); `c2down [sliver|adaptix|all]`
+  tears it back down. Guarded by new `HAVE_SLIVERSRV` / `HAVE_ADAPTIX` probes
+  (`sliver-server`, `adaptixserver` added to `install/tools.lst`); **not** scope-guarded,
+  since a listener binds an interface and takes no target. A sixth vim-folded field
+  reference, `offensive/c2` (opener `c2`, symlinked `~/c2`), covers channel choice, the
+  per-framework quick-starts and listener-profile OPSEC, and cross-links the paired htpx
+  C2 entries. The AdaptixC2 SMB named-pipe beacon (egress-less internal C2) is the channel
+  the purple-loop proves end-to-end via htpx `adaptix-smb-beacon` ↔ `smb-beacon-namedpipe`.
 - **Lab-in-a-box: practice-box workspaces for daily HTB/cert prep.** `mklab <box>
   [target] [platform]` creates a workspace under a new `$LABS_DIR` (default `~/labs`,
   kept separate from `$ENGAGEMENTS_DIR` so client and practice data never share a tree)
