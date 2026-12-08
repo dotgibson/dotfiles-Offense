@@ -58,7 +58,12 @@ amass
 
 # ── C2 / emulation ────────────────────────────────────────────────────────────
 sliver-client           # apt: sliver — backs the `sliver` alias
+sliver-server           # apt: sliver — the team server `c2up sliver` starts
 msfconsole              # apt: metasploit-framework — backs the `msf` alias
+# Not in apt — AdaptixC2 is built from source (github.com/Adaptix-Framework/AdaptixC2),
+# like attackbox below. c2up adaptix invokes it by bare name, so the probe belongs here:
+# a box without it reports the miss instead of c2up dying "command not found".
+adaptixserver           # AdaptixC2 team server — c2up adaptix (built from source, not apt)
 
 # ── VPN / lab connectivity ─────────────────────────────────────────────────────
 openvpn                 # HAVE_OPENVPN — vpnup/vpndown bring up the HTB/PG lab tunnel

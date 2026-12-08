@@ -1,0 +1,13 @@
+{
+  "name": "http-443",
+  "callback_hosts": ["<REDIRECTOR_DOMAIN>"],
+  "host_bind": "0.0.0.0",
+  "port_bind": 443,
+  "port_conn": 443,
+  "ssl": true,
+  "uri": ["/api/v1/health", "/cdn/assets/main.js"],
+  "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+  "request_headers": "Accept: text/html,application/xhtml+xml\r\nAccept-Language: en-US,en;q=0.9",
+  "server_headers": "Server: nginx\r\nCache-Control: no-store",
+  "_note": "Shape uri/headers/user_agent to mimic the target's real web traffic — an UNSHAPED listener answers with AdaptixC2's default fingerprint (blue: «http-c2-default-profile»). Front with a redirector; the callback_host is the redirector, not the team server."
+}

@@ -1,0 +1,17 @@
+{
+  "Teamserver": {
+    "interface": "0.0.0.0",
+    "port": 4321,
+    "endpoint": "/endpoint",
+    "password": "<TEAMSERVER_PASSWORD>",
+    "cert": "server.rsa.crt",
+    "key": "server.rsa.key",
+    "extenders": [
+      "extenders/listener_beacon_http/config.json",
+      "extenders/listener_beacon_smb/config.json",
+      "extenders/listener_beacon_tcp/config.json",
+      "extenders/agent_beacon/config.json"
+    ]
+  },
+  "_note": "Representative AdaptixC2 teamserver profile. Match the extenders/ paths to YOUR build (the schema evolves upstream); generate server.rsa.{crt,key} first. c2up adaptix runs: adaptixserver -profile adaptix-profile.json"
+}

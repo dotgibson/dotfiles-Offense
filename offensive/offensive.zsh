@@ -51,6 +51,8 @@ _have gobuster     && HAVE_GOBUSTER=1
 _have amass        && HAVE_AMASS=1
 # C2 / emulation
 _have sliver-client && HAVE_SLIVER=1
+_have sliver-server && HAVE_SLIVERSRV=1     # c2up sliver — the headless team server
+_have adaptixserver && HAVE_ADAPTIX=1       # c2up adaptix — AdaptixC2 team server
 _have msfconsole    && HAVE_MSF=1
 # VPN — lab/engagement connectivity (HTB/PG push an OpenVPN profile). WireGuard's
 # wg-quick is the other backend, but the lab helpers drive openvpn, so that's the probe.
@@ -178,6 +180,87 @@ fi
 [[ -n ${HAVE_NXC:-}    ]] && alias smb='nxc smb' && alias ldap='nxc ldap' && alias winrm='nxc winrm'
 [[ -n ${HAVE_MSF:-}    ]] && alias msf='msfconsole -q'
 [[ -n ${HAVE_SLIVER:-} ]] && alias sliver='sliver-client'
+
+# ── C2 quick-start: c2up / c2down ─────────────────────────────────────────────
+# Stand up (or tear down) a C2 team server IN THE ACTIVE ENGAGEMENT, logged, with a
+# PID file, so the server and its artifacts live with the engagement and never in a
+# repo. Listener profiles are seeded from the repo's templates/c2/ into the engagement
+# on first use — fill the <SLOTS>, then load them in the client. See ~/c2 for the
+# altitude (listener/profile choices, OPSEC) and the paired detections.
+#
+# NOT scope-guarded: a listener binds YOUR interface and takes no target. Authorized
+# engagements with written ROE only. Needs an active engagement ($ENGAGEMENT, from
+# mkengagement/eng/mklab) — the server's data must land there, not in $PWD.
+#
+#   c2up [sliver|adaptix]        # default: whichever team server is installed
+#   c2down [sliver|adaptix|all]  # default: all this engagement started
+_c2_seed() {   # _c2_seed <template-file> <dest-dir> — copy a profile if not already there
+  emulate -L zsh
+  local src="$DOTFILES_OFFENSE/offensive/templates/c2/$1" dst="$2/$1"
+  [[ -f "$dst" ]] && return 0
+  [[ -f "$src" ]] || return 0
+  cp "$src" "$dst" && print -ru2 -- ":: seeded profile → $dst  (fill the <SLOTS>)"
+}
+_c2_start() { # _c2_start <fw> <dir> <log-prefix> <cmd...> — background, PID-file, idempotent
+  emulate -L zsh
+  local fw="$1" dir="$2"; shift 2
+  local pid="$dir/teamserver.pid"
+  if [[ -f "$pid" ]] && kill -0 "$(<"$pid")" 2>/dev/null; then
+    echo ":: $fw team server already up (pid $(<"$pid"))"; return 0
+  fi
+  local log="$dir/teamserver-$(date +%Y%m%d-%H%M%S).log"
+  local host; host=$(lhost 2>/dev/null) || host='<no tun/LAN IP — set the callback by hand>'
+  echo ":: $fw team server → $log   (callback host: $host)"
+  "$@" >"$log" 2>&1 &!
+  echo $! >"$pid"
+}
+c2up() {
+  emulate -L zsh
+  local root; root=$(_eng_writeroot) || return 1
+  local fw="${1:-}"
+  if [[ -z "$fw" ]]; then
+    if [[ -n ${HAVE_SLIVERSRV:-} ]]; then fw=sliver
+    elif [[ -n ${HAVE_ADAPTIX:-} ]]; then fw=adaptix
+    fi
+  fi
+  case "$fw" in
+    sliver)
+      [[ -n ${HAVE_SLIVERSRV:-} ]] || { echo "sliver-server not installed (apt: sliver)" >&2; return 1; }
+      local d="$root/c2/sliver"; mkdir -p "$d"
+      _c2_seed sliver-listeners.sliver "$d"
+      _c2_start sliver "$d" sliver-server daemon
+      echo ":: connect with  sliver   then load the listeners in $d/sliver-listeners.sliver"
+      ;;
+    adaptix)
+      [[ -n ${HAVE_ADAPTIX:-} ]] || { echo "adaptixserver not installed (build from github.com/Adaptix-Framework/AdaptixC2)" >&2; return 1; }
+      local d="$root/c2/adaptix"; mkdir -p "$d"
+      _c2_seed adaptix-profile.json "$d"
+      _c2_seed adaptix-listener-http.json "$d"
+      _c2_seed adaptix-listener-smb.json "$d"
+      _c2_start adaptix "$d" adaptixserver -profile "$d/adaptix-profile.json"
+      echo ":: connect with the AdaptixClient; load the HTTP/SMB listener profiles in $d"
+      ;;
+    *)
+      echo "usage: c2up [sliver|adaptix]   (no C2 team server found on PATH)" >&2; return 1 ;;
+  esac
+}
+c2down() {
+  emulate -L zsh
+  local root; root=$(_eng_writeroot) || return 1
+  local want="${1:-all}" fw stopped=0
+  for fw in sliver adaptix; do
+    [[ "$want" == all || "$want" == "$fw" ]] || continue
+    local pid="$root/c2/$fw/teamserver.pid"
+    [[ -f "$pid" ]] || continue
+    local p; p=$(<"$pid")
+    if kill -0 "$p" 2>/dev/null; then
+      kill "$p" 2>/dev/null && echo ":: stopped $fw team server (pid $p)" && stopped=1
+    fi
+    rm -f "$pid"
+  done
+  (( stopped )) || echo ":: no running C2 team server for '$want' in this engagement"
+}
+
 # Quick stand-up of a delivery web server in the CURRENT dir. Binds ALL interfaces
 # (0.0.0.0) on purpose — a target has to reach it over your VPN/tun — so it advertises the
 # REACHABLE callback URL (via lhost) instead of a bare `:8000` you'd have to resolve by hand.
@@ -254,6 +337,9 @@ _ref_open() {
 # Active Directory & Entra ID attack paths — the on-prem-to-cloud altitude (ADCS ESCs,
 # Kerberos/delegation, ACL abuse, NTLM relay, trusts, Entra token/PRT abuse). Same fold UX.
 [[ -f "$HOME/ad" ]]            && ad()    { _ref_open "$HOME/ad" "$@" }
+# The C2 quick-start pack — Sliver + AdaptixC2 listener profiles + OPSEC altitude
+# for the c2up/c2down helpers above. Same fold UX; cross-links the paired htpx C2 entries.
+[[ -f "$HOME/c2" ]]            && c2()    { _ref_open "$HOME/c2" "$@" }
 # The structured companion (the experimental sibling of the flat refs above):
 # fuzzy-pick an attack, preview it beside its paired blue detection, fill the
 # {{slots}} from $RHOST/$LHOST/... and copy. A function so args pass through and

@@ -52,7 +52,7 @@ too late. `$DOTFILES_OFFENSE` is resolved, not defaulted.
 
 ### Cheat Sheet Openers
 
-Each `~/<name>` is a symlink to a file **tracked in this public repo**, so the five
+Each `~/<name>` is a symlink to a file **tracked in this public repo**, so the six
 vim-folded references open **read-only** by default — an errant `:w` would otherwise
 commit whatever is in the buffer. Pass `-w` to edit the reference itself.
 To fill in real target values, `sed` a copy into `$ENGAGEMENT` (recipe at the top of
@@ -65,6 +65,7 @@ To fill in real target values, `sed` a copy into `$ENGAGEMENT` (recipe at the to
 | `evade` / `evade -w` | Evasion — AV/AMSI/AppLocker bypass, process injection                                                             | `~/evasion`       |
 | `ipp` / `ipp -w`     | IppSec — engagement methodology & recon loop                                                                      | `~/ippsec`        |
 | `ad` / `ad -w`       | ActiveDirectory — AD & Entra ID attack paths (ADCS ESCs, Kerberos/delegation, ACL abuse, relay, trusts, Entra)    | `~/ad`            |
+| `c2` / `c2 -w`       | C2 pack — Sliver + AdaptixC2 listener profiles, channel choice & OPSEC (pairs with `c2up`/`c2down`)               | `~/c2`            |
 | `htpx`               | Companion — ATT&CK-tagged red↔blue corpus (fzf: pick → preview attack beside detection → fill `{{slots}}` → clip) | `~/companion`     |
 
 ### Scope Guard
@@ -125,6 +126,8 @@ does **not** redirect into `$ENGAGEMENT` even when that is set.
 | `labs`                                      | fzf picker to jump between practice boxes; sets `$ENGAGEMENT` (the lab twin of `eng`)                                                                                                          |
 | `vpnup [profile]`                           | Bring up a lab/engagement OpenVPN tunnel from `$ATTACKBOX_VPN` (sudo; daemon), wait for the tun, print your attack IP; requires `openvpn`                                                      |
 | `vpndown`                                   | Tear down the tunnel `vpnup` started (by its pidfile)                                                                                                                                          |
+| `c2up [sliver\|adaptix]`                     | Start a C2 team server in `$ENGAGEMENT/c2/<fw>/` (logged, PID-file; seeds listener profiles on first use); no arg picks whichever is installed; prints the callback host                       |
+| `c2down [sliver\|adaptix\|all]`              | Stop the C2 team server(s) this engagement started (by PID file)                                                                                                                              |
 | `labbox [args…]`                            | Stand up/rejoin the attack box aimed at `$LABS_DIR` with `--vpn`, under its own container name; thin wrapper over the `attackbox` launcher (must be on PATH)                                   |
 | `mkreport [dir]`                            | Build the report from `report/*.md` findings into `report/build/` (Markdown, HTML, PDF, ATT&CK layer); `--check` validates only, `--draft` builds despite errors. See `offensive/reporting/README.md` |
 | `eng`                                       | fzf picker to jump between existing engagements; sets `$ENGAGEMENT`                                                                                                                            |
