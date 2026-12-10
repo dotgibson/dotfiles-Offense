@@ -635,6 +635,19 @@ on every `companion-sync`, and the corpus is authoritative when they disagree.
 
 ### Added
 
+- **Operator MCP server.** `offensive/operator/operator-mcp.py` exposes the engagement
+  toolkit to an MCP client (Claude Code) over stdio — the agent-facing twin of the
+  `offensive.zsh` helpers, with the same guards. Seven tools: `htpx_search` / `htpx_get`
+  (read-only search + read of the ATT&CK-tagged red↔blue corpus), `scope_show` /
+  `scope_test` (classify targets, never resolving DNS), `engagement_status`, `note`
+  (append-only to `$ENGAGEMENT/notes.md`), and `recon` (runs a tool off a fixed allowlist
+  — the set the scope guard wraps — **only** after `scope-guard.py check` clears every
+  target in its argv). Fails closed: no active engagement disables `note` / `recon`, and
+  `recon` takes an argv list, never a shell string, so there is no arbitrary-command tool.
+  Stdlib-only (hand-rolled JSON-RPC, no `mcp` package), so it runs on a fresh Kali box.
+  Gated by `test/check-operator-mcp.sh` (`make operator`, CI job `operator-mcp`), which
+  proves an out-of-scope `recon` leaves a stub scanner on `PATH` unrun. See
+  `offensive/operator/README.md`.
 - **C2 quick-start pack: Sliver + AdaptixC2 team servers in one verb.** `c2up
   [sliver|adaptix]` stands a C2 team server up **inside the active engagement**
   (`$ENGAGEMENT/c2/<fw>/`), logged and PID-tracked, and seeds its listener-profile

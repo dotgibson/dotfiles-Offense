@@ -242,6 +242,20 @@ jobs:
       - name: Run the scope guard checks
         run: ./test/check-scope-guard.sh
 
+  operator-mcp:
+    name: operator MCP (speaks MCP, fails closed)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # python3 (stdlib only) is already on the runner — the server imports no package,
+      # and the gate drives it over stdio with a bash stub scanner on PATH.
+      - name: Run the operator MCP checks
+        run: ./test/check-operator-mcp.sh
+
   view-counts:
     name: view counts (prose vs vendored corpus)
     runs-on: ubuntu-latest

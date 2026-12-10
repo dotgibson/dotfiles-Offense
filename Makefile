@@ -97,6 +97,7 @@ test: ## Run the repo's behavioural checks
 	@./test/check-corpus-commands.sh --self-test
 	@./test/check-corpus-commands.sh
 	@./test/check-scope-guard.sh
+	@./test/check-operator-mcp.sh
 	@./test/check-report.sh
 	@echo "✓ tests pass"
 
@@ -123,6 +124,13 @@ corpus-commands: ## Does every command in the red corpus resolve to something? (
 	@# and `dfscoerce` shipped through that gap. See issue #208.
 	@./test/check-corpus-commands.sh --self-test
 	@./test/check-corpus-commands.sh
+
+operator: ## Does the operator MCP server speak MCP and fail closed? (offline)
+	@# offensive/operator/operator-mcp.py exposes the engagement toolkit to an agent. The
+	@# guard posture is what must never regress: recon runs a binary ONLY after the scope
+	@# guard clears its argv, and recon/note refuse with no engagement. This drives the real
+	@# server over stdio and proves an out-of-scope recon leaves a stub scanner UNRUN.
+	@./test/check-operator-mcp.sh
 
 scope-guard: ## Do out-of-scope targets really stop nmap/nxc/ffuf/nuclei? (offline)
 	@# The wrappers in offensive/scopeguard/ are the only thing between a typo'd octet and
