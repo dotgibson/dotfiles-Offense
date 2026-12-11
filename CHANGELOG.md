@@ -635,6 +635,19 @@ on every `companion-sync`, and the corpus is authoritative when they disagree.
 
 ### Added
 
+- **Write-up pipeline.** `writeup [box]` (backed by `offensive/reporting/mkwriteup.py`,
+  the practice-box twin of `mkreport`) turns a finished lab's `writeup.md` into a page for
+  dotfiles-web's `/writeups`, written to `$DOTFILES_WEB/src/content/writeups/<slug>.md`.
+  The page's frontmatter carries the box's `htpx:` ids and the ATT&CK techniques they
+  resolve to; the site joins them to each attack's paired detection and purple-loop proof
+  state. The site repo is public, so the gate is strict: it refuses unless `Status:` is
+  `retired` or `own-lab`, the required sections are filled, every htpx id is a red entry
+  in the vendored corpus, and nothing in the body looks like a flag, an NT or LM:NT hash,
+  a Kerberos hash, a private key or an AWS key id (write `<redacted>`). The `writeup.md`
+  template gains the `Status:` and `htpx:` fields it reads. `test/check-writeup.sh`
+  (`make writeup`, and the `report` CI job) builds the fictional
+  `offensive/reporting/example-lab/` and checks every refusal.
+
 - **Operator MCP server.** `offensive/operator/operator-mcp.py` exposes the engagement
   toolkit to an MCP client (Claude Code) over stdio — the agent-facing twin of the
   `offensive.zsh` helpers, with the same guards. Seven tools: `htpx_search` / `htpx_get`

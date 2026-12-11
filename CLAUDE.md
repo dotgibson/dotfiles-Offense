@@ -116,7 +116,10 @@ paranoid `.gitignore` as backup.
   techniques and paired blue detection. `example/` is a fictional engagement and the only
   engagement-shaped tree the repo tracks (`.gitignore` carves out exactly its paths);
   `test/check-report.sh` / `make report` builds it, so a companion-sync that renames an
-  entry it cites fails there
+  entry it cites fails there. `mkwriteup.py` (`writeup`) is its practice-box twin: a
+  lab's `writeup.md` → a public dotfiles-web `/writeups` page, structured by its `htpx:`
+  ids, refusing live boxes and anything flag/hash-shaped; `example-lab/` is its fictional
+  fixture, built by `test/check-writeup.sh` / `make writeup`
 - `install/offensive-packages.txt` — the apt list `--install` uses **on Kali only**
 - `install/corpus-commands.lst` — the classifier `test/check-corpus-commands.sh` reads for
   every red-corpus command the apt manifest cannot account for on its own (renamed

@@ -322,7 +322,7 @@ jobs:
           esac
 
   report:
-    name: report pipeline (mkreport)
+    name: report pipeline (mkreport + mkwriteup)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -340,3 +340,6 @@ jobs:
 
       - name: Build the example engagement and assert on the report
         run: ./test/check-report.sh
+
+      - name: Build the example lab write-up and assert on the publish gate
+        run: ./test/check-writeup.sh
