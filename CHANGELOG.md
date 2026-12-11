@@ -635,6 +635,18 @@ on every `companion-sync`, and the corpus is authoritative when they disagree.
 
 ### Added
 
+- **Cloud attack-path field reference (`cloud`).** The seventh vim-folded reference —
+  `offensive/cloud`, opened read-only with `cloud` (`cloud -w` to edit), symlinked `~/cloud`
+  by `bootstrap.sh`. The altitude above the per-service cloud commands: the
+  enumerate→escalate→persist→exfil loop, AWS IAM privilege-escalation paths (self-grant /
+  PassRole / AssumeRole) + Pacu workflow, the AWS compute/secrets/IMDS/CloudTrail-blinding
+  plane, the Azure/Entra token world (device-code, refresh tokens, PRT) with **AzureHound**
+  and ROADtools, the ARM resource plane (run-command, Key Vault, storage, automation,
+  managed identity), a per-provider credential-source map and toolbox, and the
+  "detection is the use, not the mint" OPSEC truths. Hand-authored like `ad`; cross-links
+  the htpx cloud pairs in `«guillemets»`. No new `install/tools.lst` entries — the tooling
+  it names is documented, not invoked by the shell layer.
+
 - **Write-up pipeline.** `writeup [box]` (backed by `offensive/reporting/mkwriteup.py`,
   the practice-box twin of `mkreport`) turns a finished lab's `writeup.md` into a page for
   dotfiles-web's `/writeups`, written to `$DOTFILES_WEB/src/content/writeups/<slug>.md`.
