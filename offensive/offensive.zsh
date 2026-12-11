@@ -296,8 +296,8 @@ hethttp() {
 }
 # SecLists fast-path: jump to the wordlist tree with your fzf preview stack.
 [[ -d "$SECLISTS_DIR" ]] && alias seclists='cd "$SECLISTS_DIR"'
-# ── the vim-folded field references (htp / xdev / evade / ipp / ad) ───────────
-# _ref_open <path> [-w] — open one of the five references. READ-ONLY BY DEFAULT.
+# ── the vim-folded field references (htp / xdev / evade / ipp / ad / c2 / cloud) ──
+# _ref_open <path> [-w] — open one of the seven references. READ-ONLY BY DEFAULT.
 #
 # Each ~/<name> is a symlink to a file TRACKED in this public repo, so an errant
 # `:w` commits whatever is in the buffer — and hacktheplanet's own "target fill"
@@ -340,6 +340,9 @@ _ref_open() {
 # The C2 quick-start pack — Sliver + AdaptixC2 listener profiles + OPSEC altitude
 # for the c2up/c2down helpers above. Same fold UX; cross-links the paired htpx C2 entries.
 [[ -f "$HOME/c2" ]]            && c2()    { _ref_open "$HOME/c2" "$@" }
+# Cloud attack paths — AWS IAM privesc + Pacu, Azure/Entra tokens + AzureHound, the ARM
+# resource plane, and the cloud-detection truths. Same fold UX; cross-links the htpx cloud pairs.
+[[ -f "$HOME/cloud" ]]         && cloud() { _ref_open "$HOME/cloud" "$@" }
 # The structured companion (the experimental sibling of the flat refs above):
 # fuzzy-pick an attack, preview it beside its paired blue detection, fill the
 # {{slots}} from $RHOST/$LHOST/... and copy. A function so args pass through and

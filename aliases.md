@@ -66,6 +66,7 @@ To fill in real target values, `sed` a copy into `$ENGAGEMENT` (recipe at the to
 | `ipp` / `ipp -w`     | IppSec — engagement methodology & recon loop                                                                      | `~/ippsec`        |
 | `ad` / `ad -w`       | ActiveDirectory — AD & Entra ID attack paths (ADCS ESCs, Kerberos/delegation, ACL abuse, relay, trusts, Entra)    | `~/ad`            |
 | `c2` / `c2 -w`       | C2 pack — Sliver + AdaptixC2 listener profiles, channel choice & OPSEC (pairs with `c2up`/`c2down`)               | `~/c2`            |
+| `cloud` / `cloud -w` | Cloud — AWS IAM privesc + Pacu, Azure/Entra tokens + AzureHound, the ARM resource plane, cloud-detection truths   | `~/cloud`         |
 | `htpx`               | Companion — ATT&CK-tagged red↔blue corpus (fzf: pick → preview attack beside detection → fill `{{slots}}` → clip) | `~/companion`     |
 
 ### Scope Guard
