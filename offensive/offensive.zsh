@@ -354,6 +354,27 @@ _ref_open() {
 [[ -f "${XDG_CONFIG_HOME:-$HOME/.config}/offensive/reporting/mkreport.py" ]] &&
   mkreport() { python3 "${XDG_CONFIG_HOME:-$HOME/.config}/offensive/reporting/mkreport.py" "$@"; }
 
+# The practice-box twin: turn a finished lab's writeup.md into a dotfiles-web page under
+# $DOTFILES_WEB/src/content/writeups/, structured by its `htpx:` ids. Refuses a box whose
+# Status is not retired/own-lab, an unfilled template, or anything that looks like a flag
+# or hash. Usage: writeup [box|dir] [--check|--stdout|--force]  (default: the active lab).
+# $DOTFILES_WEB falls back to ~/code/dotgibson/dotfiles-web when that checkout exists.
+if [[ -f "${XDG_CONFIG_HOME:-$HOME/.config}/offensive/reporting/mkwriteup.py" ]]; then
+  writeup() {
+    emulate -L zsh
+    local src="${ENGAGEMENT:-}" slug
+    if [[ -n "${1:-}" && "$1" != -* ]]; then
+      slug=$(echo "$1" | tr '[:upper:] ' '[:lower:]_' | tr -cd '[:alnum:]_-')
+      if [[ -d "$1" || -f "$1" ]]; then src="$1"; else src="$LABS_DIR/$slug"; fi
+      shift
+    fi
+    [[ -n "$src" ]] || { echo "writeup: no lab — pass a box name or run mklab/labs first" >&2; return 1; }
+    local web="${DOTFILES_WEB:-}"
+    [[ -z "$web" && -d "$HOME/code/dotgibson/dotfiles-web" ]] && web="$HOME/code/dotgibson/dotfiles-web"
+    DOTFILES_WEB="$web" python3 "${XDG_CONFIG_HOME:-$HOME/.config}/offensive/reporting/mkwriteup.py" "$src" "$@"
+  }
+fi
+
 # ── nmap: a sane default sweep that writes all-formats output into the cwd ────
 # Usage: nmapsweep <target/CIDR>   → ./nmap/<target>.{nmap,gnmap,xml}
 # Intentionally conservative defaults; tune per engagement & ROE.
@@ -531,8 +552,8 @@ OUT SCOPE  :
 CONSTRAINTS: practice box — treat the platform's ToS as the ROE
 EOF
   # Seed a cert-tagged write-up scaffold from the template (the shell twin of mkreport's
-  # finding.md): the half-written page you fill as you go, and the future write-up
-  # pipeline's input. Fall back to the in-repo copy if the role-layer link isn't wired.
+  # finding.md): the half-written page you fill as you go, and the input `writeup`
+  # turns into a dotfiles-web page once the box is retired. Fall back to the in-repo copy if the role-layer link isn't wired.
   tmpl="${XDG_CONFIG_HOME:-$HOME/.config}/offensive/templates/writeup.md"
   [[ -r "$tmpl" ]] || tmpl="$DOTFILES_OFFENSE/offensive/templates/writeup.md"
   if [[ -r "$tmpl" ]]; then

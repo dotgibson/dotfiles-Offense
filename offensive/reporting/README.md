@@ -99,3 +99,32 @@ python3 offensive/reporting/mkreport.py offensive/reporting/example --out /tmp/e
 
 It is the only engagement-shaped tree the repo tracks, and `.gitignore` carves out
 exactly its paths. Real engagement data still never belongs here.
+
+## Write-ups: `mkwriteup`
+
+`mkwriteup.py` (shell: `writeup [box]`) is the practice-box twin. `mklab` seeds
+`$LABS_DIR/<box>/writeup.md`; once the box is retired, or it is your own lab, set
+`Status:` and the `htpx:` ids you used, and run:
+
+```sh
+writeup sandpiper --check      # validate only
+writeup sandpiper              # → $DOTFILES_WEB/src/content/writeups/sandpiper.md
+```
+
+`$DOTFILES_WEB` falls back to `~/code/dotgibson/dotfiles-web` when that checkout
+exists. The page goes to a **public** site, so the gate refuses: a `Status:` other than
+`retired` / `own-lab`; an empty TL;DR, Foothold or Lessons section; any `{{…}}` or
+`<…>` prompt; an htpx id the vendored corpus does not have, or a blue one; and anything
+that looks like a flag or credential artefact (a 32-hex token, `HTB{…}`, an LM:NT pair,
+a Kerberos hash, a private key, an AWS key id). Write `<redacted>` instead. A
+password value only warns, since retired boxes' default creds are fair game.
+
+The site reads the page's `htpx:` list and shows, per attack, its ATT&CK tactic, the
+paired detection and whether the purple loop has proved it fires. Commit the page in
+dotfiles-web; its build fails on an htpx id its own corpus copy does not know.
+
+`example-lab/` is a fictional box (`make writeup` builds it and checks every refusal):
+
+```sh
+python3 offensive/reporting/mkwriteup.py offensive/reporting/example-lab --stdout
+```
