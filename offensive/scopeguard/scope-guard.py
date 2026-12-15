@@ -498,6 +498,10 @@ TOOLS = {
             "--aesKey", "--exec-method", "--codec", "--dns-server", "--put-file",
             "--get-file", "-t", "--threads", "--timeout", "--jitter", "--port",
             "--gfail-limit", "--ufail-limit", "--fail-limit", "--collection",
+            # ldap roast flags whose value is an OUTPUT FILE, never a target:
+            # `--asreproast asrep.txt` / `--kerberoasting spns.txt`. Without these the
+            # guard reads the filename as a positional and fails closed on a clean run.
+            "--asreproast", "--kerberoasting",
         },
         arity={
             "-u": "+", "--username": "+", "-p": "+", "--password": "+", "-H": "+",
