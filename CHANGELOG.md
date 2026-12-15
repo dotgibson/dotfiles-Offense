@@ -74,6 +74,30 @@ release line.
 
 ### Fixed
 
+- **Scope guard no longer refuses a clean `nxc` AS-REP/Kerberoast run.** `nxc ldap
+  <dc> … --asreproast asrep.txt` (and `--kerberoasting spns.txt`) was refused: the
+  flag's value is an OUTPUT FILE, but it was missing from the `nxc` skip table, so the
+  guard read the filename as a positional and failed closed on an in-scope target. Both
+  flags are now `skip`; an out-of-scope DC still refuses. Unit + shell cases added
+  (`test/test_scope_guard.py`, `test/check-scope-guard.sh`). Found running HTB Forest.
+- **`bhce` now actually leaves the zip in `loot/`.** It announced `→ loot/bloodhound`
+  but `nxc --bloodhound` writes its zip to `~/.nxc/logs/` regardless of cwd, so the file
+  was never where the message claimed. `bhce` now snapshots `~/.nxc/logs/`, moves this
+  run's new `*_bloodhound.zip` into `loot/`, and prints where it truly landed.
+- **`ad` field reference: three gotchas from a real solve.** (1) apt's `impacket-*` can
+  die with `ModuleNotFoundError: pyasn1` when mise's global python shadows system
+  python3 — the ref now points at `pipx install impacket` and notes the scripts are
+  `GetNPUsers.py`/`secretsdump.py`, unprefixed. (2) `rockyou` is at
+  `$WORDLISTS_DIR/rockyou.txt`, shipped **gzipped** on Kali (`gunzip -k …rockyou.txt.gz`
+  once) — not a bare `rockyou.txt` in `$PWD`, and `rocks` is the ippsec.rocks search, not
+  a list. (3) `bloodyAD add groupMember` can print `[+] … added` without committing (its
+  pipx/py3.14 backend); the ref now shows how to verify against the group's `member`
+  attribute and falls back to `net rpc group addmem`, which fails loudly.
+- **BloodHound CE start documented for the apt route.** The `ad` ref showed how to
+  collect but not how to stand the server up; on Kali the apt `bloodhound` package is CE
+  and provides `bloodhound-setup`/`bloodhound-start`/`bloodhound-stop` (not SpecterOps'
+  `bloodhound-cli`). Those commands are now in the ref.
+
 - **`bootstrap.sh` wired the field references and the `prefix + e` popup twice.** The
   `bootstrap_wire_pre_loader` block that links `~/hacktheplanet`/`exploitdev`/`evasion`/
   `ippsec`, the companion and `tmux-eng.sh` was duplicated (harmless — `blib_link` is

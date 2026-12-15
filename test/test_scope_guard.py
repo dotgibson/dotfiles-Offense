@@ -321,6 +321,17 @@ class TestReviewFindings(GuardCase):
         self.assertAllowed("nxc", "ldap", "10.10.1.5", "-u", "u", "-p", "p", "--bloodhound",
                            "--collection", "All", "--dns-server", "10.10.1.5")
 
+    def test_nxc_roast_output_files_are_not_targets(self):
+        # --asreproast / --kerberoasting take an OUTPUT FILE, never a target. An
+        # in-scope run must not be refused because the filename follows the flag
+        # (the Forest papercut), yet an out-of-scope DC must still fail closed.
+        self.assertAllowed("nxc", "ldap", "10.10.1.5", "-u", "users.txt", "-p", "",
+                           "--asreproast", "asrep.txt")
+        self.assertAllowed("nxc", "ldap", "10.10.1.5", "-u", "u", "-p", "x",
+                           "--kerberoasting", "spns.txt")
+        self.assertRefused("nxc", "ldap", "10.99.0.1", "-u", "users.txt", "-p", "",
+                           "--asreproast", "asrep.txt", why="not in IN SCOPE")
+
     def test_mislisted_boolean_cannot_swallow_target_flags(self):
         bad = self.write("bad.txt", "https://other.example\n")
         req = self.write("req.txt", "GET / HTTP/1.1\nHost: other.example\n")

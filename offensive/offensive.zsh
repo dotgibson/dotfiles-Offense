@@ -397,6 +397,9 @@ nmapsweep() {
 # ── NetExec → BloodHound CE collection wrapper ────────────────────────────────
 # Thin convenience around the documented one-liner; drops the zip into the
 # current engagement's loot/ dir so it's ready to drag into BloodHound CE.
+# NOTE: nxc writes its --bloodhound zip to ~/.nxc/logs/ regardless of cwd, so the
+# wrapper RELOCATES this run's zip into loot/ after the fact and prints where it
+# really landed — a plain `cd loot` does not redirect it.
 #
 # Usage: bhce <dc-ip> <user> <pass|:NThash|op://vault/item/field> [domain]
 #
@@ -448,9 +451,26 @@ bhce() {
   # `:hash` form → pass-the-hash via -H instead of -p
   [[ "$secret" == :* ]] && creds=(-u "$user" -H "${secret#:}")
   local dflag=(); [[ -n "$dom" ]] && dflag=(-d "$dom")
-  echo ":: nxc ldap $dc --bloodhound --collection All  (→ $loot)"
+  # nxc writes the zip to ~/.nxc/logs/, not cwd — snapshot that dir, then move the
+  # new zip(s) into loot/ so the "→ loot" promise is actually true.
+  local nxclog="${HOME}/.nxc/logs"
+  local -a pre post new
+  pre=( "$nxclog"/*_bloodhound.zip(N) )
+  echo ":: nxc ldap $dc --bloodhound --collection All"
   ( cd "$loot" && nxc ldap "$dc" "${creds[@]}" "${dflag[@]}" \
       --bloodhound --collection All --dns-server "$dc" )
+  local rc=$?
+  post=( "$nxclog"/*_bloodhound.zip(N) )
+  new=( ${post:|pre} )
+  if (( ${#new} )); then
+    mv -- "${new[@]}" "$loot"/ 2>/dev/null
+    echo ":: collected → $loot  (${(j:, :)new:t})"
+  elif [[ -n "$(print -rn -- "$loot"/*_bloodhound.zip(N))" ]]; then
+    echo ":: collected → $loot"
+  else
+    echo "bhce: nxc produced no bloodhound zip — check the output above (nxc logs: $nxclog)" >&2
+  fi
+  return $rc
 }
 
 # ── Engagement scaffolding ────────────────────────────────────────────────────

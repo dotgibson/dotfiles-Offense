@@ -77,6 +77,12 @@ EOF
   run_case ran     'nmap 10.10.0.0/16 --exclude 10.10.5.0/24'
   run_case ran     'nxc smb 10.10.1.5 -u admin -p "Pass.word"'
   run_case refused 'nxc smb 10.10.5.5 -u admin -p x'
+  # ldap roast flags take an OUTPUT FILE, not a target — an in-scope run must not be
+  # refused just because asrep.txt / spns.txt follow the flag (the Forest papercut).
+  run_case ran     'nxc ldap 10.10.1.5 -u users.txt -p "" --asreproast asrep.txt'
+  run_case ran     'nxc ldap 10.10.1.5 -u user -p x --kerberoasting spns.txt'
+  # …and the output file must not let an out-of-scope DC through (still fail-closed).
+  run_case refused 'nxc ldap 10.10.5.5 -u users.txt -p "" --asreproast asrep.txt'
   run_case ran     'ffuf -u http://app.acme.example/FUZZ -w /dev/null'
   run_case refused 'ffuf -u http://www.other.example/FUZZ -w /dev/null'
   run_case ran     'print "app.acme.example" | nuclei -t cves/'
