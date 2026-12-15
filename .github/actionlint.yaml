@@ -1,0 +1,11 @@
+# actionlint config. actionlint finds it on its own from the repo root.
+#
+# `ubuntu-26.04` is a GitHub-hosted label, not a self-hosted one. But actionlint's built-in
+# label list, up to and including Core's pinned 1.7.12, predates the image's 2026-09-17 GA
+# and reports the label as unknown. Listing it here is the documented escape hatch, the same
+# one dotfiles-core used for its temporary 26.04 leg (dotgibson/dotfiles-core#1200). It
+# exists for image.yml's `base` and `publish` jobs. Delete it once Core pins an actionlint
+# release that knows the label; a file with nothing left in it goes too.
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04
