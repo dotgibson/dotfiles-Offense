@@ -85,7 +85,7 @@ env:
 jobs:
   base:
     name: resolve kali-rolling
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # A failed auto-tag run has nothing to publish.
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     outputs:
@@ -248,7 +248,7 @@ jobs:
     name: publish ${{ matrix.flavor }}
     needs: [base, build]
     if: needs.base.outputs.publish == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
       packages: write
