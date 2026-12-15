@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1.7
+# syntax=docker/dockerfile:1.7@sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e
 # dotfiles-Offense/image/Containerfile — the ready-made attack box.
 # ──────────────────────────────────────────────────────────────────────────────
 # One OCI image, two tags, built from the same three layers every bare-metal box gets:
@@ -27,7 +27,7 @@
 # ──────────────────────────────────────────────────────────────────────────────
 
 # Pin by digest in CI (the workflow passes the digest it resolved), float locally.
-ARG KALI_IMAGE=docker.io/kalilinux/kali-rolling:latest
+ARG KALI_IMAGE=docker.io/kalilinux/kali-rolling:latest@sha256:a79b63a1439fb97f56f1029996d85769660f739127ea1137e7f633b95aed9b93
 # The OS-native layer is fetched at a RELEASED tag, never main — the same rule Core's
 # fan-out follows. Renovate-style bumps change this one line.
 ARG DEBIAN_REPO=https://github.com/dotgibson/dotfiles-Debian.git
