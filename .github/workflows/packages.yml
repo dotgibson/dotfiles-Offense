@@ -64,7 +64,7 @@ jobs:
     # owner so a fork's clock doesn't burn minutes. PRs and dispatch still run.
     if: github.event_name != 'schedule' || github.repository_owner == 'dotgibson'
     container:
-      image: kalilinux/kali-rolling@sha256:84f3e2652478d27ec240743a5935be6948c409e099207f407517f7891ab56321
+      image: kalilinux/kali-rolling@sha256:a79b63a1439fb97f56f1029996d85769660f739127ea1137e7f633b95aed9b93
     steps:
       - name: Install the checkout + check deps
         run: |
