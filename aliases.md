@@ -69,6 +69,13 @@ To fill in real target values, `sed` a copy into `$ENGAGEMENT` (recipe at the to
 | `cloud` / `cloud -w` | Cloud — AWS IAM privesc + Pacu, Azure/Entra tokens + AzureHound, the ARM resource plane, cloud-detection truths   | `~/cloud`         |
 | `htpx`               | Companion — ATT&CK-tagged red↔blue corpus (fzf: pick → preview attack beside detection → fill `{{slots}}` → clip) | `~/companion`     |
 
+Opened through these helpers in nvim, every reference gets the same three keys
+(`offensive/nvim/handbook.lua`): **F2** opens or closes the section under the
+cursor, **F3** closes every section or opens them all, and **F4** hides or shows the
+explanation lines, so an open section shows its commands side by side. A closed
+section's row shows its title. On a Mac keyboard these are fn+F2 to fn+F4 unless the
+function keys are set to standard. `za`, `zM` and `zR` work as before.
+
 ### Scope Guard
 
 `nmap`, `masscan`, `nxc`/`netexec`, `ffuf`, `feroxbuster`, `gobuster`, `nuclei`,
@@ -116,6 +123,7 @@ does **not** redirect into `$ENGAGEMENT` even when that is set.
 | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `lhost [iface]`                             | Print attacker IP — prefers VPN (tun0/tun1/tap0/wg0), falls back to default route                                                                                                              |
 | `hethttp [port]`                            | Delivery web server on 0.0.0.0 (port default 8000), callback URL via `lhost`; refuses inside a git work tree unless `HETHTTP_FORCE=1`                                                          |
+| `workbench [handbook]`                      | Split this tmux window for working the active box: shell left (60%), handbook top right (read-only, `htp` by default; or `ad`, `ipp`, `xdev`, `evade`, `c2`, `cloud`), the box's `notes.md` bottom right. Same as `prefix + W`. Finds the box from `scope/scope.txt`; refuses outside one |
 | `note [text]`                               | Append timestamped entry to engagement `notes.md`; no args opens it in `$EDITOR`                                                                                                               |
 | `ttyup`                                     | Print the TTY stabilisation sequence with attacker rows/cols pre-filled                                                                                                                        |
 | `cde`                                       | `cd` to the active `$ENGAGEMENT` directory                                                                                                                                                     |

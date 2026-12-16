@@ -11,6 +11,10 @@ Splunk/Sentinel and the Windows event IDs — is PURPLE-TEAM.md.
 Folds in vim/neovim (modeline at the bottom wires it): `c2` to open, `za` toggle
 a fold, `zM` close all, `zR` open all. (`c2` opens read-only by design — see
 ~/hacktheplanet's header; use `c2 -w` for deliberate editing of the reference.)
+Opened through its helper in nvim, F2 opens/closes the section under the cursor,
+F3 closes all / opens all, and F4 hides/shows the explanation lines so the
+commands sit together (offensive/nvim/handbook.lua). `workbench` puts it beside
+your shell and notes.
 
 SCOPE FIRST. A C2 channel is the loudest, most durable thing you plant on a
 network, and a listener left running is a live ingress. Every listener here is for

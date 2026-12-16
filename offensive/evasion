@@ -9,6 +9,10 @@ that breaching a hardened environment turns on. Companion to offensive/exploitde
 Folds in vim/neovim (modeline at the bottom wires it): `evade` to open, `za` toggle
 a fold, `zM` close all, `zR` open all. (`evade` opens read-only by design — see
 ~/hacktheplanet's header; use `htp -w`-style deliberate editing if you must.)
+Opened through its helper in nvim, F2 opens/closes the section under the cursor,
+F3 closes all / opens all, and F4 hides/shows the explanation lines so the
+commands sit together (offensive/nvim/handbook.lua). `workbench` puts it beside
+your shell and notes.
 
 SCOPE FIRST. Evasion is for AUTHORIZED red-team / adversary-emulation engagements
 with written ROE. Coordinate with the blue team where the ROE requires it; log

@@ -13,6 +13,10 @@ Windows and deliberately carries no cloud detections).
 Folds in vim/neovim (modeline at the bottom wires it): `cloud` to open, `za` toggle
 a fold, `zM` close all, `zR` open all. (`cloud` opens read-only by design — see
 ~/hacktheplanet's header; use `cloud -w` for deliberate editing of the reference.)
+Opened through its helper in nvim, F2 opens/closes the section under the cursor,
+F3 closes all / opens all, and F4 hides/shows the explanation lines so the
+commands sit together (offensive/nvim/handbook.lua). `workbench` puts it beside
+your shell and notes.
 
 SCOPE FIRST. A cloud tenant is someone's production, and a single IAM call can
 exfil a database or blind the audit trail for the whole account. Everything here
