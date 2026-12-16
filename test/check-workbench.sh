@@ -162,7 +162,17 @@ else
 	[[ "$(tm show-environment -t t ENGAGEMENT)" == "ENGAGEMENT=$H/labs/forest" ]] && ok "session \$ENGAGEMENT set to the box" || bad "ENGAGEMENT: $(tm show-environment -t t ENGAGEMENT)"
 	[[ "$(tm display-message -p -t t:0 '#{pane_index}')" == 0 ]] && ok "focus left on the shell pane" || bad "focus moved off the shell"
 	lw="$(tm display-message -p -t t:0.0 '#{pane_width}')"
-	[[ "$lw" -ge 110 && "$lw" -le 130 ]] && ok "shell pane ~60% wide ($lw/200)" || bad "shell pane width $lw/200"
+	[[ "$lw" -ge 110 && "$lw" -le 130 ]] && ok "shell pane ~60% wide on a wide window ($lw/200)" || bad "shell pane width $lw/200"
+
+	# A small (laptop) window: 40% would be 56 columns, so the right column holds 88
+	# (colorcolumn 80 + nvim's gutter) and the shell pane takes the rest.
+	tm new-session -d -s small -x 140 -y 40 -c "$H/labs/forest/recon"
+	rm -f "$TMP/rc"
+	tm run-shell -t small "HOME='$H' PATH='$TMP/bin:$PATH' '$WB' htp '$H/labs/forest' 2>/dev/null; echo rc=\$? >'$TMP/rc'"
+	sleep 0.5
+	rw="$(tm display-message -p -t small:0.1 '#{pane_width}')"
+	[[ "$rw" -ge 88 ]] && ok "small window: right column keeps >= 88 columns ($rw/140)" || bad "small window: right column only $rw/140"
+	tm kill-session -t small
 
 	out="$(run ad "'$H/labs/forest'")"
 	sleep 0.5
