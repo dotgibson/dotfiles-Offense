@@ -74,6 +74,11 @@ release line.
 
 ### Fixed
 
+- **`workbench` right column fits an 80-column line.** The handbook/notes column was a flat
+  40% of the window, which on a laptop screen cut it below nvim's 80-column marker. It is
+  now 40% but at least 88 columns (`colorcolumn=80` plus the line-number and sign
+  gutter), and the shell pane gives up the difference; `WORKBENCH_RIGHT_MIN` overrides.
+
 - **The `ad` field reference named commands that don't exist.** `impacket-petitpotam`
   and `impacket-dsdump` are not real binaries (the exact kind `install/impacket-binaries.lst`
   exists to reject), and `printerbug.py` / `dfscoerce.py` used names apt does not install.

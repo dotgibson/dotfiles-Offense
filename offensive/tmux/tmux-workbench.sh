@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # tmux-workbench.sh — lay out the current tmux window for working a box:
 #
+#   (right column: 40% of the window, at least 88 columns — see RIGHT_MIN below)
 #   ┌──────────────────────┬───────────────┐
 #   │                      │  handbook     │   read-only reference (htp by default),
 #   │  your shell          │  (nvim -R)    │   with the F2/F3/F4 fold keys
@@ -87,6 +88,15 @@ else
 	left="$(tmux display-message -p '#{pane_id}')"
 fi
 
-ref_pane="$(tmux split-window -h -l 40% -t "$left" -P -F '#{pane_id}' -c "$root" "$ref_cmd")"
+# Right column: 40% of the window, but never narrower than RIGHT_MIN columns. The default
+# 88 is dotfiles-nvim's colorcolumn=80 plus its gutter (4 for line numbers, 2 for the
+# always-on sign column) and a little slack, so a full 80-column line and the column
+# marker both fit. On a small screen the shell pane gives up the difference.
+# WORKBENCH_RIGHT_MIN overrides it.
+RIGHT_MIN="${WORKBENCH_RIGHT_MIN:-88}"
+win_w="$(tmux display-message -p -t "$left" '#{window_width}')"
+right_w=$((win_w * 40 / 100))
+((right_w < RIGHT_MIN)) && right_w="$RIGHT_MIN"
+ref_pane="$(tmux split-window -h -l "$right_w" -t "$left" -P -F '#{pane_id}' -c "$root" "$ref_cmd")"
 tmux split-window -v -l 50% -t "$ref_pane" -c "$root" "$notes_cmd"
 tmux select-pane -t "$left"
