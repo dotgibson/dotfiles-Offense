@@ -7,6 +7,10 @@ recon loop, the unsticking playbook) is ~/ippsec (`ipp`); the blue-team mirror
 
 Folds in vim/neovim (modeline at the bottom wires it): `za` toggle a fold, `zM`
 close all, `zR` open all.
+Opened through its helper in nvim, F2 opens/closes the section under the cursor,
+F3 closes all / opens all, and F4 hides/shows the explanation lines so the
+commands sit together (offensive/nvim/handbook.lua). `workbench` puts it beside
+your shell and notes.
 
 A few command blocks sit between `# companion:gen ID` / `# companion:end ID`
 markers: those are GENERATED from the structured companion (offensive/companion/

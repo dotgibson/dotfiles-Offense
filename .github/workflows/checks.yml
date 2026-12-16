@@ -321,6 +321,26 @@ jobs:
               ;;
           esac
 
+  workbench:
+    name: workbench (handbook fold keys + tmux layout)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The runner's apt nvim is older than the fleet's pin, which is the point: the
+      # view must not depend on anything newer than what a stale box has. tmux runs a
+      # PRIVATE server (-L) inside the test, never a shared one.
+      - name: Install neovim and tmux
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends neovim tmux >/dev/null
+
+      - name: Drive the fold keys and the layout
+        run: ./test/check-workbench.sh
+
   report:
     name: report pipeline (mkreport + mkwriteup)
     runs-on: ubuntu-latest

@@ -22,7 +22,7 @@
 # Run `make` with no target for the list.
 # ──────────────────────────────────────────────────────────────────────────────
 .DEFAULT_GOAL := help
-.PHONY: help lint check shellcheck markdown trap-guard test corpus-commands view-counts scope-guard report writeup packages-check secrets \
+.PHONY: help lint check shellcheck markdown trap-guard test corpus-commands view-counts scope-guard report writeup workbench packages-check secrets \
         core-verify core-check core-sync core-lock companion-check companion-sync companion-integrity \
         dry-run bootstrap-dry hooks image image-full image-test
 
@@ -100,6 +100,7 @@ test: ## Run the repo's behavioural checks
 	@./test/check-operator-mcp.sh
 	@./test/check-report.sh
 	@./test/check-writeup.sh
+	@./test/check-workbench.sh
 	@echo "✓ tests pass"
 
 view-counts: ## Do the views still state the corpus's real red/blue/projected counts?
@@ -123,6 +124,9 @@ writeup: ## Does mkwriteup still turn a lab write-up into a site page, and refus
 	@# keys dotfiles-web's writeups schema reads) and htpx → technique resolution, then
 	@# feeds it a raw template, a live box, a flag, a hash, a blue id and an unknown id.
 	@./test/check-writeup.sh
+
+workbench: ## Do the handbook fold keys (F2/F3/F4) and the prefix+W layout still work? (nvim/tmux legs skip if absent)
+	@./test/check-workbench.sh
 
 corpus-commands: ## Does every command in the red corpus resolve to something? (offline)
 	@# 87 of the corpus' 106 red entries are unprojected, so gen-views --check (which

@@ -319,7 +319,16 @@ _ref_open() {
     return
   fi
   case "${ed[1]:t}" in
-    nvim | vim | vi | view) "${ed[@]}" -R "$f" ;;
+    # nvim gets the handbook view (offensive/nvim/handbook.lua): F2 section, F3 all
+    # sections, F4 hide/show the prose. vim keeps the file's own marker modeline.
+    nvim)
+      if [[ -r "$DOTFILES_OFFENSE/offensive/nvim/handbook.lua" ]]; then
+        "${ed[@]}" -R -c "luafile $DOTFILES_OFFENSE/offensive/nvim/handbook.lua" "$f"
+      else
+        "${ed[@]}" -R "$f"
+      fi
+      ;;
+    vim | vi | view) "${ed[@]}" -R "$f" ;;
     *)
       print -ru2 -- "note: \$EDITOR (${ed[*]}) has no known read-only flag — $f is TRACKED, do not save target data into it"
       "${ed[@]}" "$f"
@@ -536,6 +545,18 @@ eng() {
   [[ -z "$sel" ]] && return 0
   cd "$sel" || return 1
   export ENGAGEMENT="$sel"
+}
+
+# workbench [handbook] — lay out this tmux window for working the active box: your shell
+# on the left, the handbook top right (read-only; htp unless you name another — ad, ipp,
+# xdev, evade, c2, cloud), the box's notes.md bottom right (the file `note` appends to).
+# Same thing as prefix + W. Needs a lab/engagement: run mklab, labs or eng first.
+workbench() {
+  emulate -L zsh
+  [[ -n "${TMUX:-}" ]] || { echo "workbench: run it inside tmux" >&2; return 1; }
+  local s="${XDG_CONFIG_HOME:-$HOME/.config}/tmux/tmux-workbench.sh"
+  [[ -x "$s" ]] || s="$DOTFILES_OFFENSE/offensive/tmux/tmux-workbench.sh"
+  "$s" "${1:-htp}" "${ENGAGEMENT:-$PWD}"
 }
 
 # ── Lab-in-a-box: practice-box workspaces (HTB / PG / CTF, cert prep) ──────────
