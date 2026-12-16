@@ -74,6 +74,12 @@ release line.
 
 ### Fixed
 
+- **The `ad` field reference named commands that don't exist.** `impacket-petitpotam`
+  and `impacket-dsdump` are not real binaries (the exact kind `install/impacket-binaries.lst`
+  exists to reject), and `printerbug.py` / `dfscoerce.py` used names apt does not install.
+  The coercion block now uses `coercer`'s per-vector filters for PetitPotam (EFSRPC) and
+  DFSCoerce (MS-DFSNM) and apt's `printerbug` (no `.py`) for MS-RPRN; the forest line uses
+  `impacket-secretsdump -just-dc`. All match the canonical `hacktheplanet` reference.
 - **Scope guard no longer refuses a clean `nxc` AS-REP/Kerberoast run.** `nxc ldap
   <dc> … --asreproast asrep.txt` (and `--kerberoasting spns.txt`) was refused: the
   flag's value is an OUTPUT FILE, but it was missing from the `nxc` skip table, so the
