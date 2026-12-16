@@ -973,6 +973,18 @@ on every `companion-sync`, and the corpus is authoritative when they disagree.
   commands keep the normal foreground. The other six references (`ad`, `c2`,
   `cloud`, `evasion`, `exploitdev`, `ippsec`) follow once this pilot is approved.
 
+- **`hacktheplanet` gains a Setup section and the handbook gains in-editor jump
+  commands.** The file now opens with a `Setup — your target` fold: the
+  make-a-copy `sed` recipe (the reference is read-only and tracked in a public
+  repo, so a real IP or domain is filled into `$ENGAGEMENT/hacktheplanet.filled`,
+  never this file), the `/etc/hosts` line, and the fill-token legend — so the
+  first thing you do on a box is record its target, then scan. `handbook.lua` now
+  registers buffer-local `:ad`, `:ipp`, `:cloud`, `:c2`, `:evade`, `:xdev` and
+  `:htp` commands on every reference it opens, so `THE PATH`'s "move to the next
+  file" signposts are commands you run in place — the fold view re-applies on
+  arrival — rather than a path to open by hand. Every signpost moved from the
+  `~/ad (ad)` form to the `:ad` form to match.
+
 - **`claude-routines.yml` is a short caller of dotfiles-core's reusable workflow.** It
   schedules `/tool-scout`, `/doc-audit` and `/methodology-review` as before, but each job
   now calls `claude-routines-call.yml@v7`, which owns the runner, the pinned Claude Code

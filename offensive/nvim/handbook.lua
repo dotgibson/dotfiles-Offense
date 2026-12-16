@@ -31,6 +31,9 @@
 -- before foldmethod=expr is set. pcall'd: no ufo, nothing to do.
 
 local buf = vim.api.nvim_get_current_buf()
+-- This script's own path, so a jump command (below) can re-apply the view to
+-- the reference it opens. Loaded as `luafile <path>`, so source is "@<path>".
+local SELF = debug.getinfo(1, "S").source:sub(2)
 local OPEN_MARK = string.rep("+", 40)
 local CLOSE_MARK = string.rep("/", 40)
 
@@ -140,12 +143,35 @@ local function highlight()
   end)
 end
 
+-- ── jump to another reference without leaving the editor ──
+-- The references cross-link each other ("domain user? -> ~/ad"), but ~/ad is a
+-- SHELL function, unreachable from inside this (read-only) buffer. So expose the
+-- same jump as a buffer-local command: `:Ad` (or `:ad`) opens that reference in
+-- this pane with the same fold+syntax view, which is what `workbench` wants —
+-- migrate files in place, never leave nvim. Re-created on each file because the
+-- command is buffer-local and the jump re-runs this script on the new buffer.
+local JUMPS = {
+  Htp = "hacktheplanet", Ad = "ad", C2 = "c2", Cloud = "cloud",
+  Evade = "evasion", Xdev = "exploitdev", Ipp = "ippsec",
+}
+local function nav()
+  for name, file in pairs(JUMPS) do
+    pcall(vim.api.nvim_buf_create_user_command, buf, name, function()
+      vim.cmd("edit " .. vim.fn.fnameescape(vim.fn.expand("~/" .. file)))
+      vim.cmd("luafile " .. vim.fn.fnameescape(SELF))
+    end, { desc = "handbook: open ~/" .. file })
+    -- so `:ad` works, not only `:Ad` (user commands must start uppercase)
+    pcall(vim.cmd, "cnoreabbrev <buffer> " .. name:lower() .. " " .. name)
+  end
+end
+
 -- Start like the modeline did (every section closed); prose hidden inside a section
 -- once it is opened, which is the point of the whole view.
 apply(vim.api.nvim_get_current_win())
 vim.wo.foldlevel = 0
 vim.cmd("normal! zX")
 highlight()
+nav()
 
 vim.api.nvim_create_autocmd("BufWinEnter", {
   buffer = buf,
