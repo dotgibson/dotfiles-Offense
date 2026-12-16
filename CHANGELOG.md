@@ -659,6 +659,20 @@ on every `companion-sync`, and the corpus is authoritative when they disagree.
 
 ### Added
 
+- **Handbook fold keys and the `workbench` layout.** The field references were folded
+  by section, but an open section was still a wall of `#` prose with the commands
+  buried in it. Opened through `htp`/`ad`/`ipp`/`xdev`/`evade`/`c2`/`cloud` in nvim,
+  each now gets **F2** (open/close the section under the cursor), **F3** (close all /
+  open all) and **F4** (hide/show the explanation lines, so each prose run collapses to
+  one "▸ N lines of notes" row), and a closed section shows its title instead of the
+  `++++` marker (`offensive/nvim/handbook.lua`; the files themselves are unchanged and
+  still fold by their modeline in plain vim). `workbench [handbook]` and `prefix + W`
+  split the tmux window for working a box: shell on the left, the handbook read-only top
+  right, the box's `notes.md` (the file `note` appends to) bottom right. The box is found
+  from the nearest `scope/scope.txt`, so it refuses outside a lab or engagement rather
+  than guessing where notes go; a window you already split gets a new window instead.
+  Gated by `test/check-workbench.sh` (`make workbench`, CI job `workbench`).
+
 - **Cloud attack-path field reference (`cloud`).** The seventh vim-folded reference —
   `offensive/cloud`, opened read-only with `cloud` (`cloud -w` to edit), symlinked `~/cloud`
   by `bootstrap.sh`. The altitude above the per-service cloud commands: the

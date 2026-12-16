@@ -511,6 +511,9 @@ bootstrap_wire_pre_loader() {
   # link it a level up, beside tmux.conf, and the binding points there. Gated on
   # `blib_want tmux` so --skip tmux / --only … behave consistently with Core's own wiring.
   blib_want tmux && [[ -f "$DOTFILES/offensive/tmux/tmux-eng.sh" ]] && blib_link "$DOTFILES/offensive/tmux/tmux-eng.sh" "$CONFIG/tmux/tmux-eng.sh"
+  # The `prefix + W` / `workbench` layout script, same placement and gate as tmux-eng.sh. It
+  # resolves offensive/nvim/handbook.lua through this link, so link, never copy.
+  blib_want tmux && [[ -f "$DOTFILES/offensive/tmux/tmux-workbench.sh" ]] && blib_link "$DOTFILES/offensive/tmux/tmux-workbench.sh" "$CONFIG/tmux/tmux-workbench.sh"
 
   # CTF/HTB cheatsheet + companion field references — surfaced at ~/ for htp/xdev/evade/ipp/ad/c2/cloud.
   [[ -f "$DOTFILES/offensive/hacktheplanet" ]] && blib_link "$DOTFILES/offensive/hacktheplanet" "$HOME/hacktheplanet"
