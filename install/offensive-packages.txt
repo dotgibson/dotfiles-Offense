@@ -214,6 +214,27 @@ azurehound           # the ENTRA/M365 collector — the ONE half of the CE graph
 #                     it is a CARGO install with no self-updater, and redup's go_fast_movers loop is
 #                     go-only. Complement, not replacement.
 # SharpHound (the C# collector) is dropped on the target, not installed here.
+# SOAPy             → UPSTREAM (github.com/logangoins/SOAPy): the FIRST stealth AD
+#                     collector in this kit. Talks ADWS (TCP 9389, the MS-ADDM SOAP
+#                     endpoint every DC exposes) through a SOCKS5 proxy instead of LDAP,
+#                     so it sidesteps the LDAP-query detection that bloodhound-ce-python,
+#                     rusthound-ce and `nxc --bloodhound` all trip — the hardened-Server-2025
+#                     path the azurehound/bloodhound notes above keep flagging. Saves to
+#                     .soapy_data and `--show` emits BOFHound-compatible LDAP — feed that
+#                     through bofhound for a BloodHound-CE zip (NOT a direct -bh/JSON flag;
+#                     there is none). Can also WRITE SPN / shadow-cred / RBCD attributes over
+#                     the same channel. Operator-side (it runs on YOUR box over the SOCKS
+#                     tunnel via proxychains, not the target), so no tools.lst probe.
+#                     ⚠ NOT in Kali apt, and NOT on PyPI — a bare `pipx install soapy-adws`
+#                     resolves to NOTHING (the httpx-toolkit trap). It is a poetry project
+#                     (binary `SOAPy`, deps impacket/dsinternals), so the install is a pipx
+#                     install straight from the repo:
+#                       pipx install git+https://github.com/logangoins/SOAPy
+#                     DELIBERATELY NOT auto-installed by `--install`: that is the sccmhunter bar
+#                     (see _install_apt_absent in bootstrap.sh) — a `pipx install git+…` at a
+#                     0.1.0-dev version is a best-effort route that fails quietly, which is worse
+#                     than one documented command. Admissible here because a doc names it: the
+#                     `ad` collection fold. Verify its wiki for current syntax before an engagement.
 
 # ── Web app / API ─────────────────────────────────────────────────────────────
 whatweb              # HTTP fingerprint — the first line of the web-enum fold; ships in kali-linux-default, list it for slim installs
@@ -797,6 +818,13 @@ evilginx2            # AitM reverse-proxy phishing framework — the `aitm-phish
 #  / winPEAS          the automated privesc enumerators in hacktheplanet's Linux
 #                     and Windows privesc folds. Fetch the release build per
 #                     engagement — don't vendor a stale copy.
+#                     ⚠ Kali DOES package these: apt `peass` (source peass-ng) drops
+#                     linpeas at /usr/share/peass/linpeas/linpeas.sh and winPEAS under
+#                     /usr/share/peass/winpeas/ — which is the copy hacktheplanet's folds
+#                     point hethttp at for a quick lab serve. NOT made an apt line here, and
+#                     deliberately: upstream cuts releases DAILY, so apt's snapshot goes stale
+#                     fast, and for a real engagement the fresh release is the one to drop.
+#                     The apt path is the convenience copy; the release fetch is the gold copy.
 # pspy              → UPSTREAM (github.com/DominicBreuker/pspy, release binary): watch
 #                     processes and cron fire WITHOUT root. The manual counterpart to
 #                     linpeas in ippsec's privesc loop, which names the two together.
