@@ -115,11 +115,37 @@ local function apply(win)
   wo.fillchars = "fold: "
 end
 
+-- ── syntax: make a comment look like a comment ──
+-- The references carry no filetype, so nvim paints them one flat colour and a
+-- `#` note is indistinguishable from a runnable command. This is a tiny
+-- BUFFER-LOCAL syntax (not a filetype, nothing global): `#` lines dim to
+-- Comment, the `<fill-this-in>` tokens get their own colour so they stand out,
+-- and the section markers fade. Commands keep the normal foreground, so the
+-- line you copy is the bright one. pcall'd: a syntax error must never stop the
+-- fold view above from applying.
+local function highlight()
+  pcall(function()
+    vim.cmd("syntax clear")
+    -- tokens you substitute: <ip_address>, <NThash>, <rid>/<sid>, …
+    vim.cmd([[syntax match hbFill /<[A-Za-z][A-Za-z0-9_./-]*>/ containedin=ALL]])
+    -- a whole-line note (this also covers the `# companion:gen` markers)
+    vim.cmd([[syntax match hbComment /^\s*#.*$/ contains=hbFill]])
+    -- a trailing `# note` after a command
+    vim.cmd([[syntax match hbComment /\s#\s.*$/ contains=hbFill]])
+    -- the ++++ / //// section markers, when a section is open
+    vim.cmd([[syntax match hbMarker /^\(+\{40}\|\/\{40}\)$/]])
+    vim.cmd("highlight default link hbComment Comment")
+    vim.cmd("highlight default link hbFill Special")
+    vim.cmd("highlight default link hbMarker NonText")
+  end)
+end
+
 -- Start like the modeline did (every section closed); prose hidden inside a section
 -- once it is opened, which is the point of the whole view.
 apply(vim.api.nvim_get_current_win())
 vim.wo.foldlevel = 0
 vim.cmd("normal! zX")
+highlight()
 
 vim.api.nvim_create_autocmd("BufWinEnter", {
   buffer = buf,
@@ -130,6 +156,7 @@ vim.api.nvim_create_autocmd("BufWinEnter", {
       local win = vim.api.nvim_get_current_win()
       apply(win)
       vim.wo[win].foldlevel = 0
+      highlight()
     end)
   end,
 })
