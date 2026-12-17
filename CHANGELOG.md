@@ -970,6 +970,25 @@ on every `companion-sync`, and the corpus is authoritative when they disagree.
 
 ### Changed
 
+- **`hacktheplanet` reworked for the `workbench` pane: 80 columns, a linear path,
+  and real syntax (pilot for the seven field references).** The file was a flat
+  wall of white text that overflowed the right `workbench` pane (max line 194
+  cols) with `#` notes indistinguishable from runnable commands. Now: every
+  hand-authored line is wrapped to <=80 display columns (the pane is ~88), so
+  nothing runs off-screen; a `THE PATH` block at the top is a decision tree that
+  branches on what `nmap` shows (Windows/AD -> `~/ad`; Linux/web -> `~/ippsec`
+  then local privesc; cloud creds -> `~/cloud`), with per-section signposts to
+  the next file; the verbose ~90-line preamble and the most wordy prose are
+  trimmed so commands lead and `#` notes are short and secondary. Four lines stay
+  long on purpose (a Python reverse-shell payload, two Windows-native commands
+  that break under a `\` continuation, and the fold modeline); the 19
+  corpus-generated `# companion:gen` blocks are regenerated, not hand-edited.
+  `offensive/nvim/handbook.lua` now sets a buffer-local syntax on every reference
+  it opens (these files carry no filetype): `#` notes dim to `Comment`, the
+  `<fill-this-in>` tokens link to `Special`, the section markers fade, and
+  commands keep the normal foreground. The other six references (`ad`, `c2`,
+  `cloud`, `evasion`, `exploitdev`, `ippsec`) follow once this pilot is approved.
+
 - **`claude-routines.yml` is a short caller of dotfiles-core's reusable workflow.** It
   schedules `/tool-scout`, `/doc-audit` and `/methodology-review` as before, but each job
   now calls `claude-routines-call.yml@v7`, which owns the runner, the pinned Claude Code
