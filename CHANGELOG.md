@@ -680,6 +680,14 @@ on every `companion-sync`, and the corpus is authoritative when they disagree.
 
 ### Added
 
+- **F5 fills in the hostname and domain you enumerated.** `mklab` knows the IP, not the
+  name, so `<hostname>`/`<domain>` stayed tokens in the workbench copy. Press F5 (or
+  `:Fill`) in a box's filled handbook: it asks for both, fills every token in that copy
+  and in the box's other `.filled` handbooks, saves `HOSTNAME`/`DOMAIN` to
+  `scope/scope.txt` (adding the lines above `IN SCOPE` on a lab made before they
+  existed), and prints the `/etc/hosts` line. It refuses on the tracked reference.
+  `hacktheplanet` points at it in Setup and Scanning.
+
 - **`workbench` fills the handbook in for the box.** `prefix + W` (and `workbench`) copies
   the reference into the lab or engagement as `<box>/<file>.filled` on first use and
   fills `<ip_address>` (and `<dc-ip>`, `<target-ip>`, `<ip>`) from `IN SCOPE`,

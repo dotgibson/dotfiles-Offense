@@ -73,7 +73,9 @@ Opened through these helpers in nvim, every reference gets the same three keys
 (`offensive/nvim/handbook.lua`): **F2** opens or closes the section under the
 cursor, **F3** closes every section or opens them all, and **F4** hides or shows the
 explanation lines, so an open section shows its commands side by side. A closed
-section's row shows its title. On a Mac keyboard these are fn+F2 to fn+F4 unless the
+section's row shows its title. In a box's filled copy (from `workbench`), **F5** asks
+for the hostname and domain you enumerated and fills them in everywhere. On a Mac
+keyboard these are fn+F2 to fn+F5 unless the
 function keys are set to standard. `za`, `zM` and `zR` work as before.
 
 ### Scope Guard
@@ -123,7 +125,7 @@ does **not** redirect into `$ENGAGEMENT` even when that is set.
 | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `lhost [iface]`                             | Print attacker IP — prefers VPN (tun0/tun1/tap0/wg0), falls back to default route                                                                                                              |
 | `hethttp [port]`                            | Delivery web server on 0.0.0.0 (port default 8000), callback URL via `lhost`; refuses inside a git work tree unless `HETHTTP_FORCE=1`                                                          |
-| `workbench [handbook]`                      | Split this tmux window for working the active box: shell left, the right column exactly nvim's gutter plus 80 columns (`WORKBENCH_RIGHT_WIDTH` overrides), handbook top right (`htp` by default; or `ad`, `ipp`, `xdev`, `evade`, `c2`, `cloud`), the box's `notes.md` bottom right. The handbook pane is the box's own copy, `<box>/<file>.filled`, made on first use with `<ip_address>`/`<dc-ip>`, `<hostname>`, `<domain>` and `<your-ip>` filled from `scope/scope.txt` (`IN SCOPE`, `HOSTNAME`, `DOMAIN`) and your VPN address; it is yours to edit, and the tracked reference never sees the IP. `:ad`, `:ipp` and the other jumps open the filled copy too. Same as `prefix + W`. Finds the box from `scope/scope.txt`; refuses outside one |
+| `workbench [handbook]`                      | Split this tmux window for working the active box: shell left, the right column exactly nvim's gutter plus 80 columns (`WORKBENCH_RIGHT_WIDTH` overrides), handbook top right (`htp` by default; or `ad`, `ipp`, `xdev`, `evade`, `c2`, `cloud`), the box's `notes.md` bottom right. The handbook pane is the box's own copy, `<box>/<file>.filled`, made on first use with `<ip_address>`/`<dc-ip>`, `<hostname>`, `<domain>` and `<your-ip>` filled from `scope/scope.txt` (`IN SCOPE`, `HOSTNAME`, `DOMAIN`) and your VPN address; it is yours to edit, and the tracked reference never sees the IP. `:ad`, `:ipp` and the other jumps open the filled copy too. Once enumeration names the host and domain, F5 (or `:Fill`) in the copy asks for them and fills every handbook copy in the box plus `scope.txt`. Same as `prefix + W`. Finds the box from `scope/scope.txt`; refuses outside one |
 | `note [text]`                               | Append timestamped entry to engagement `notes.md`; no args opens it in `$EDITOR`                                                                                                               |
 | `ttyup`                                     | Print the TTY stabilisation sequence with attacker rows/cols pre-filled                                                                                                                        |
 | `cde`                                       | `cd` to the active `$ENGAGEMENT` directory                                                                                                                                                     |
