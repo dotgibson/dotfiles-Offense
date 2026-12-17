@@ -14,8 +14,10 @@ sed -e 's,<ip_address>,10.10.10.10,g' \
     ~/hacktheplanet > "$ENGAGEMENT/hacktheplanet.filled"
 echo "10.10.10.10 target corp.local" | sudo tee -a /etc/hosts  # resolve names
 
-# Fill these tokens in your copy as you learn them (creds come later):
-#   <ip_address> <hostname> <domain> <user> <password> <your-ip>
+# FOUND THE HOSTNAME OR DOMAIN? (nmap -sC, the SMB/LDAP banner, the TLS
+# cert) Press F5 in your copy: it asks for both, fills every <hostname>
+# and <domain> here and in the box's other handbooks, and saves them to
+# scope/scope.txt. Fill <user> <password> by hand once you have creds.
 # <your-ip> is your attack IP -- `lhost` prints it. Edit the reference
 # itself with `htp -w`; `htp` alone stays read-only.
 # -> Target set. Now scan it ("Scanning" below).
@@ -80,6 +82,7 @@ masscan -p1-65535 <ip_address> --rate 10000 -oL masscan.txt
 sleep 300 && sudo nmap -p- --min-rate 10000 -oA <hostname>_3-disc <ip_address>
 # UDP leaks creds: SNMP(161)/DNS(53)/TFTP(69). Stuck? -> type :ipp.
 
+# The -sC output names the host + domain? Press F5 to fill them in.
 echo "<ip_address> <hostname> <domain>" | sudo tee -a /etc/hosts  # vhosts
 # -> Read the ports, then jump to THE PATH's branch at the top of this file.
 ////////////////////////////////////////

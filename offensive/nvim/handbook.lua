@@ -19,6 +19,9 @@
 --   F3   close every section, or open them all when they are all closed
 --   F4   hide/show the explanation lines: each prose run collapses to one
 --        row showing its first words, so the commands in an open section sit together
+--   F5   (in a box's filled copy) ask for the target's hostname and domain once you
+--        have enumerated them, fill every <hostname>/<domain> in this file, save them
+--        to the box's scope/scope.txt, and fill the box's other handbook copies too
 --
 -- Closed sections show their TITLE (the line above the `++++` marker), not the marker.
 -- zM / zR (close all / open all, prose included) and za keep their usual meaning.
@@ -306,6 +309,124 @@ map("<F4>", function()
   vim.fn.winrestview(view)
   vim.api.nvim_echo({ { show and "notes shown (F4 hides)" or "notes hidden (F4 shows)", "Comment" } }, false, {})
 end, "Handbook: hide/show the explanation lines")
+
+-- F5: fill in what enumeration found. mklab knows the IP but not the hostname or the
+-- domain, so those stay tokens until you learn them; this asks once and fills them
+-- everywhere. Only in a box's filled copy: the tracked reference is public, and a real
+-- name typed into it would be published on the next commit.
+local function find_scope()
+  local dir = vim.fn.expand("%:p:h")
+  while dir ~= "" and dir ~= "/" do
+    if vim.fn.filereadable(dir .. "/scope/scope.txt") == 1 then
+      return dir
+    end
+    dir = vim.fn.fnamemodify(dir, ":h")
+  end
+end
+local function scope_get(lines, label)
+  for _, l in ipairs(lines) do
+    local v = l:match("^%s*" .. label .. "%s*:%s*(.-)%s*$")
+    if v then
+      return (v:gsub("%s*#.*$", ""))
+    end
+  end
+  return ""
+end
+local function scope_set(lines, label, value)
+  local line = string.format("%-11s: %s", label, value)
+  for i, l in ipairs(lines) do
+    if l:match("^%s*" .. label .. "%s*:") then
+      lines[i] = line
+      return
+    end
+  end
+  -- no such line (a lab made before mklab wrote one): add it above IN SCOPE, outside it
+  for i, l in ipairs(lines) do
+    if l:match("^%s*IN SCOPE%s*:") then
+      table.insert(lines, i, line)
+      return
+    end
+  end
+  table.insert(lines, line)
+end
+local function fill()
+  if not vim.fn.expand("%:t"):match("%.filled$") then
+    vim.notify("F5 fills a box's copy (prefix+W opens one) — never the public reference", vim.log.levels.WARN)
+    return
+  end
+  local root = find_scope()
+  if not root then
+    vim.notify("no scope/scope.txt above this file — not inside a lab or engagement", vim.log.levels.WARN)
+    return
+  end
+  local scope = root .. "/scope/scope.txt"
+  local lines = vim.fn.readfile(scope)
+  local got = {}
+  for _, f in ipairs({
+    { "HOSTNAME", "hostname", "Hostname (e.g. forest): " },
+    { "DOMAIN", "domain", "Domain (e.g. htb.local): " },
+  }) do
+    local ok, v = pcall(vim.fn.input, f[3], scope_get(lines, f[1]))
+    if not ok then
+      return -- <Esc>/<C-c>: change nothing
+    end
+    v = vim.trim(v)
+    if v ~= "" then
+      if not v:match("^[%w%.%-_]+$") then
+        vim.notify(f[1] .. ": '" .. v .. "' is not a host or domain name — skipped", vim.log.levels.WARN)
+      else
+        got[#got + 1] = { label = f[1], token = "<" .. f[2] .. ">", value = v }
+        scope_set(lines, f[1], v)
+      end
+    end
+  end
+  if #got == 0 then
+    return
+  end
+  vim.fn.writefile(lines, scope)
+  -- this buffer: substitute in place (undoable with u), then save
+  local view = vim.fn.winsaveview()
+  local n = 0
+  for _, g in ipairs(got) do
+    local before = vim.fn.searchcount({ pattern = vim.fn.escape(g.token, "\\/.*$^~[]"), maxcount = 0 }).total or 0
+    n = n + before
+    vim.cmd("silent! keeppatterns %s/" .. vim.fn.escape(g.token, "/") .. "/" .. g.value .. "/g")
+  end
+  vim.fn.winrestview(view)
+  vim.cmd("silent! write")
+  refresh()
+  -- the box's other filled copies pick the new values up from scope.txt
+  if vim.fn.executable(FILL) == 1 then
+    local me = vim.fn.expand("%:p")
+    for _, other in ipairs(vim.fn.glob(root .. "/*.filled", false, true)) do
+      if other ~= me then
+        local book = ({
+          hacktheplanet = "htp",
+          activedirectory = "ad",
+          ippsec = "ipp",
+          exploitdev = "xdev",
+          evasion = "evade",
+          c2 = "c2",
+          cloud = "cloud",
+        })[vim.fn.fnamemodify(other, ":t:r")]
+        if book then
+          vim.fn.system({ FILL, "--fill", book, root })
+        end
+      end
+    end
+  end
+  local ip = scope_get(lines, "IN SCOPE"):match("^[%d%.]+") or "<ip_address>"
+  local names = {}
+  for _, g in ipairs(got) do
+    names[#names + 1] = g.value
+  end
+  vim.api.nvim_echo({
+    { string.format("filled %d field(s); saved to scope.txt. For name resolution:\n", n), "Comment" },
+    { string.format("echo '%s %s' | sudo tee -a /etc/hosts", ip, table.concat(names, " ")), "Special" },
+  }, true, {})
+end
+map("<F5>", fill, "Handbook: fill in the hostname/domain you found")
+pcall(vim.api.nvim_buf_create_user_command, buf, "Fill", fill, { desc = "handbook: fill hostname/domain" })
 
 -- zM / zR keep working as the file header says. dotfiles-nvim maps them globally to
 -- nvim-ufo, which this buffer is detached from, so shadow them with the native meaning.

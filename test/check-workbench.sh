@@ -155,6 +155,44 @@ EOF
 	done
 fi
 
+echo ":: workbench — F5 fills the hostname/domain you found"
+if ! command -v nvim >/dev/null 2>&1; then
+	echo "  - SKIP: nvim not installed"
+else
+	F="$TMP/f5home"
+	B="$F/labs/forest"
+	mkdir -p "$B/scope"
+	ln -s "$ROOT/offensive/hacktheplanet" "$F/hacktheplanet"
+	ln -s "$ROOT/offensive/activedirectory" "$F/ad"
+	# A lab made before mklab wrote HOSTNAME/DOMAIN lines: F5 has to add them.
+	printf 'LAB        : forest\n\nIN SCOPE   : 10.10.10.161\nOUT SCOPE  :\n' >"$B/scope/scope.txt"
+	cp "$ROOT/offensive/hacktheplanet" "$B/hacktheplanet.filled"
+	cp "$ROOT/offensive/activedirectory" "$B/activedirectory.filled"
+	cat >"$TMP/f5.lua" <<'EOF2'
+local answers = { "forest", "htb.local" }
+vim.fn.input = function() return table.remove(answers, 1) or "" end
+vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<F5>", true, false, true), "x", false)
+vim.cmd("qa!")
+EOF2
+	HOME="$F" nvim --clean --headless -c "luafile $VIEW" -c "luafile $TMP/f5.lua" "$B/hacktheplanet.filled" >/dev/null 2>&1 || true
+	! grep -q '<hostname>\|<domain>' "$B/hacktheplanet.filled" && grep -q 'htb\.local' "$B/hacktheplanet.filled" &&
+		ok "F5 fills every <hostname>/<domain> in the copy and saves it" || bad "F5 left tokens in the copy"
+	grep -q '^HOSTNAME   : forest$' "$B/scope/scope.txt" && grep -q '^DOMAIN     : htb\.local$' "$B/scope/scope.txt" &&
+		ok "F5 saves HOSTNAME/DOMAIN to scope.txt" || bad "scope.txt: $(tr '\n' '|' <"$B/scope/scope.txt")"
+	awk '/^HOSTNAME/{h=NR} /^IN SCOPE/{i=NR} END{exit !(h && h<i)}' "$B/scope/scope.txt" &&
+		ok "the new lines go above IN SCOPE, outside the scope list" || bad "HOSTNAME landed inside the scope list"
+	grep -q 'htb\.local' "$B/activedirectory.filled" && ! grep -q '<domain>' "$B/activedirectory.filled" &&
+		ok "F5 fills the box's other handbook copies too" || bad "ad copy not filled"
+	sg() { ENGAGEMENT="$B" python3 "$ROOT/offensive/scopeguard/scope-guard.py" check --tool nmap "$@" >/dev/null 2>&1; }
+	sg 10.10.10.161 && ok "the scope guard still passes the box's IP" || bad "scope guard rejects the edited scope.txt"
+	! sg htb.local && ok "the domain did not become a scope entry" || bad "DOMAIN line widened the scope"
+	# On the public reference itself, F5 must refuse and write nothing.
+	cp "$ROOT/offensive/hacktheplanet" "$F/plain"
+	answers_before="$(cksum <"$F/plain")"
+	HOME="$F" nvim --clean --headless -c "luafile $VIEW" -c "luafile $TMP/f5.lua" "$F/plain" >/dev/null 2>&1 || true
+	[[ "$(cksum <"$F/plain")" == "$answers_before" ]] && ok "F5 refuses outside a box's filled copy" || bad "F5 wrote to a non-copy"
+fi
+
 echo ":: workbench — tmux layout"
 if ! command -v tmux >/dev/null 2>&1; then
 	echo "  - SKIP: tmux not installed"
