@@ -1,29 +1,32 @@
 -- offensive/nvim/handbook.lua — the reading view for the seven vim-folded field references
 -- (htp / xdev / evade / ipp / ad / c2 / cloud) and the workbench's handbook pane.
 --
--- Loaded by `_ref_open` (offensive/offensive.zsh) and tmux-workbench.sh as
+-- Loaded by `_ref_open` (offensive/offensive.zsh) as
 --   nvim -R -c "luafile <this file>" ~/hacktheplanet
--- so it touches ONLY the handbook buffer it is opened on. Nothing here is global editor
+-- and by tmux-workbench.sh on the box's own filled copy (<box>/hacktheplanet.filled,
+-- writable), so it touches ONLY the handbook buffer it is opened on. Nothing here is global editor
 -- config: that belongs to dotfiles-nvim, and Core vendors it in. The references stay
 -- readable in plain vim too, through their own `fdm=marker` modeline.
 --
 -- WHAT IT ADDS. The modeline folds each `++++` … `////` section, but an OPEN section is
 -- still a wall of `#` prose with the commands buried in it. This replaces the marker folds
--- with an equivalent expression that has a second level: every run of 2+ comment lines
--- inside a section becomes its own nested fold. Then:
+-- with an equivalent expression that has a second level: every run of 3+ comment lines
+-- inside a section that also holds commands becomes its own nested fold (a section that
+-- is all notes stays readable when opened). Then:
 --
---   F2   open/close the section the cursor is in
+--   F2   open what is folded under the cursor (a section, or a note inside one);
+--        on open text, close the section around it
 --   F3   close every section, or open them all when they are all closed
 --   F4   hide/show the explanation lines: each prose run collapses to one
---        "▸ N lines of notes" row, so the commands in an open section sit together
+--        row showing its first words, so the commands in an open section sit together
 --
 -- Closed sections show their TITLE (the line above the `++++` marker), not the marker.
 -- zM / zR (close all / open all, prose included) and za keep their usual meaning.
 --
 -- WHY NOT JUST `fdm=marker`. Marker folds have one level per marker pair and the files
 -- have no inner markers; adding them by hand to 1,300 lines of prose would be a
--- maintenance tax on every edit. The levels are computed once at load from the same
--- markers, so the files do not change.
+-- maintenance tax on every edit. The levels are computed from the same markers (at load
+-- and after each edit), so the files do not change.
 --
 -- nvim-ufo. dotfiles-nvim makes ufo the sole fold owner, and ufo replaces any
 -- non-marker foldmethod with its own manual folds — `disableFold` alone does NOT stop
@@ -37,15 +40,19 @@ local SELF = debug.getinfo(1, "S").source:sub(2)
 local OPEN_MARK = string.rep("+", 40)
 local CLOSE_MARK = string.rep("/", 40)
 
--- ── fold levels, computed once (the buffer is read-only in the daily path) ──
+-- ── fold levels ──
+-- Recomputed on every edit (below): the workbench opens a filled copy that is yours
+-- to write in, and the table is indexed by line number.
+local MIN_PROSE = 3 -- a shorter run hides too little to be worth a fold row
 local function compute(lines)
   local lv, title = {}, {}
-  local inside = false
-  -- pass 1: section membership + comment flags
-  local is_c = {}
+  local inside, sec = false, 0
+  -- pass 1: section membership, comment flags, and which sections hold a command
+  local is_c, sec_of, has_cmd = {}, {}, {}
   for i, l in ipairs(lines) do
     if l == OPEN_MARK then
       inside = true
+      sec = sec + 1
       title[i] = vim.trim(lines[i - 1] or "")
       lv[i] = ">1"
     elseif l == CLOSE_MARK and inside then
@@ -53,14 +60,20 @@ local function compute(lines)
       lv[i] = "<1"
     elseif inside then
       is_c[i] = l:match("^%s*#") ~= nil
+      sec_of[i] = sec
+      if not is_c[i] and l:match("%S") then
+        has_cmd[sec] = true
+      end
       lv[i] = "1"
     else
       lv[i] = "0"
     end
   end
-  -- pass 2: a run of 2+ comment lines inside a section becomes a level-2 fold.
-  -- Explicit ">2"/"<2" so two prose runs split only by a blank line stay two folds,
-  -- and a lone comment line is never folded (one line hides nothing).
+  -- pass 2: a run of MIN_PROSE+ comment lines becomes a level-2 fold — but only in a
+  -- section that has a command for the prose to make way for. A section that is ALL
+  -- notes (most of ippsec, the method parts of c2/evasion) would otherwise open onto a
+  -- single "▸ N lines" row and look empty. Explicit ">2"/"<2" so two runs split by a
+  -- blank line stay two folds.
   local i, n = 1, #lines
   while i <= n do
     if is_c[i] then
@@ -68,7 +81,7 @@ local function compute(lines)
       while j + 1 <= n and is_c[j + 1] do
         j = j + 1
       end
-      if j > i then
+      if j - i + 1 >= MIN_PROSE and has_cmd[sec_of[i]] then
         lv[i] = ">2"
         for k = i + 1, j - 1 do
           lv[k] = "2"
@@ -83,8 +96,12 @@ local function compute(lines)
   return lv, title
 end
 
-local levels, titles = compute(vim.api.nvim_buf_get_lines(buf, 0, -1, false))
-vim.b[buf].handbook_titles = titles
+local levels, titles
+local function refresh()
+  levels, titles = compute(vim.api.nvim_buf_get_lines(buf, 0, -1, false))
+  vim.b[buf].handbook_titles = titles
+end
+refresh()
 
 _G.HandbookFoldExpr = function(lnum)
   return levels[lnum] or "="
@@ -94,7 +111,12 @@ _G.HandbookFoldText = function()
   local s, e = vim.v.foldstart, vim.v.foldend
   local n = e - s + 1
   if vim.v.foldlevel >= 2 then
-    return string.format("    ▸ %d lines of notes", n)
+    -- show the note's first words, so a closed note still says what it is about
+    local first = vim.trim(vim.fn.getline(s))
+    if vim.fn.strdisplaywidth(first) > 60 then
+      first = vim.fn.strcharpart(first, 0, 57) .. "…"
+    end
+    return string.format("    %s  ▸ +%d lines", first, n - 1)
   end
   local t = (vim.b.handbook_titles or {})[s]
   if t == nil or t == "" then
@@ -151,15 +173,35 @@ end
 -- migrate files in place, never leave nvim. Re-created on each file because the
 -- command is buffer-local and the jump re-runs this script on the new buffer.
 local JUMPS = {
-  Htp = "hacktheplanet", Ad = "ad", C2 = "c2", Cloud = "cloud",
-  Evade = "evasion", Xdev = "exploitdev", Ipp = "ippsec",
+  Htp = "hacktheplanet",
+  Ad = "ad",
+  C2 = "c2",
+  Cloud = "cloud",
+  Evade = "evasion",
+  Xdev = "exploitdev",
+  Ipp = "ippsec",
 }
+-- Inside a lab or engagement the jump opens that box's FILLED copy (made on first use by
+-- tmux-workbench.sh --fill, same as prefix+W), so :ad from the workbench lands on an ad
+-- with the box's IP already in it. Outside one it opens the read-only reference.
+local FILL = vim.fn.fnamemodify(SELF, ":h:h") .. "/tmux/tmux-workbench.sh"
+local function target(name)
+  local here = vim.fn.expand("%:p:h")
+  if vim.fn.executable(FILL) == 1 then
+    local out = vim.fn.systemlist({ FILL, "--fill", name:lower(), here })
+    if vim.v.shell_error == 0 and out[1] and vim.fn.filereadable(out[1]) == 1 then
+      return out[1], false
+    end
+  end
+  return vim.fn.expand("~/" .. JUMPS[name]), true
+end
 local function nav()
   for name, file in pairs(JUMPS) do
     pcall(vim.api.nvim_buf_create_user_command, buf, name, function()
-      vim.cmd("edit " .. vim.fn.fnameescape(vim.fn.expand("~/" .. file)))
+      local path, readonly = target(name)
+      vim.cmd((readonly and "view " or "edit ") .. vim.fn.fnameescape(path))
       vim.cmd("luafile " .. vim.fn.fnameescape(SELF))
-    end, { desc = "handbook: open ~/" .. file })
+    end, { desc = "handbook: open " .. file .. " (this box's filled copy when in one)" })
     -- so `:ad` works, not only `:Ad` (user commands must start uppercase)
     pcall(vim.cmd, "cnoreabbrev <buffer> " .. name:lower() .. " " .. name)
   end
@@ -187,6 +229,13 @@ vim.api.nvim_create_autocmd("BufWinEnter", {
   end,
 })
 
+-- The filled copy is editable, and the levels are indexed by line: recompute them after
+-- an edit so the folds below it do not shift by the lines you added.
+vim.api.nvim_create_autocmd({ "TextChanged", "InsertLeave" }, {
+  buffer = buf,
+  callback = refresh,
+})
+
 -- prose state is tracked per buffer so F2 opening a section respects it
 vim.b[buf].handbook_prose = false
 
@@ -194,25 +243,32 @@ local function map(lhs, fn, desc)
   vim.keymap.set("n", lhs, fn, { buffer = buf, silent = true, desc = desc })
 end
 
--- F2: the section under the cursor. On a prose fold, act on the enclosing section.
+-- F2: open whatever is folded under the cursor — a closed section, or a closed note
+-- inside an open one. On open text, close the section around it. (It used to jump to
+-- the section on a note row, so F2 on "▸ +N lines" closed the section instead of
+-- opening the note.)
 map("<F2>", function()
   local l = vim.fn.line(".")
-  if vim.fn.foldlevel(l) >= 2 then
-    -- jump to the section's opening line so zc/zo target level 1, then come back
-    local start = vim.fn.search("^" .. OPEN_MARK .. "$", "bnW")
-    if start > 0 then
-      l = start
+  local closed = vim.fn.foldclosed(l)
+  if closed ~= -1 then
+    vim.cmd(closed .. "foldopen")
+    if levels[closed] == ">1" and vim.b[buf].handbook_prose then
+      vim.cmd("silent! " .. closed .. "," .. vim.fn.foldclosedend(closed) .. "foldopen!")
     end
+    return
   end
-  if vim.fn.foldclosed(l) ~= -1 then
-    vim.cmd(l .. "foldopen")
-    if vim.b[buf].handbook_prose then
-      vim.cmd("silent! " .. l .. "," .. vim.fn.foldclosedend(l) .. "foldopen!")
+  -- open text: find the section's opening line and close that fold
+  local start = l
+  while start > 0 and levels[start] ~= ">1" do
+    if levels[start] == "<1" and start ~= l then
+      return -- between sections: nothing to close
     end
-  else
-    vim.cmd(l .. "foldclose")
+    start = start - 1
   end
-end, "Handbook: open/close this section")
+  if start > 0 then
+    vim.cmd(start .. "foldclose")
+  end
+end, "Handbook: open what is folded here / close this section")
 
 -- F3: all sections. Closed if any is open; else open all (honouring the prose state).
 map("<F3>", function()

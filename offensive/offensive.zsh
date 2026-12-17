@@ -504,6 +504,8 @@ CREATED    : $(date -Iseconds)
 CLIENT     :
 AUTH REF   :          # contract / ROE / authorization-letter reference
 WINDOW     :          # permitted start–end (date + time + TZ)
+HOSTNAME   :          # the main target's name, if one: fills <hostname> in the workbench copy
+DOMAIN     :          # the AD domain, if one: fills <domain> (neither is a scope entry)
 
 IN SCOPE   :          # hosts / CIDRs / domains / apps explicitly authorized
                       # one or more per line, comma/space separated:
@@ -548,8 +550,9 @@ eng() {
 }
 
 # workbench [handbook] — lay out this tmux window for working the active box: your shell
-# on the left, the handbook top right (read-only; htp unless you name another — ad, ipp,
-# xdev, evade, c2, cloud), the box's notes.md bottom right (the file `note` appends to).
+# on the left, the handbook top right (the box's own filled copy of it; htp unless you
+# name another — ad, ipp, xdev, evade, c2, cloud), the box's notes.md bottom right (the
+# file `note` appends to).
 # Same thing as prefix + W. Needs a lab/engagement: run mklab, labs or eng first.
 workbench() {
   emulate -L zsh
@@ -590,6 +593,8 @@ LAB        : $box
 PLATFORM   : $platform
 CREATED    : $(date -Iseconds)
 AUTH REF   : practice target under the $platform platform's terms of service
+HOSTNAME   :
+DOMAIN     :
 
 IN SCOPE   : ${target}
 OUT SCOPE  :

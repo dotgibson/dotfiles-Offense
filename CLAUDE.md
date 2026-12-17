@@ -114,6 +114,9 @@ paranoid `.gitignore` as backup.
   any non-marker foldmethod, and `disableFold` alone does not stop it (measured)
 - `offensive/tmux/tmux-workbench.sh` — `workbench`/`prefix + W`: shell | handbook / notes.md
   split; finds the box from the nearest `scope/scope.txt` (a binding cannot see `$ENGAGEMENT`).
+  The handbook pane is a **filled copy** in the box (`<box>/<file>.filled`: IP/HOSTNAME/DOMAIN
+  from scope.txt, VPN IP), never the tracked file, which is public. Right column = nvim
+  gutter + 80 exactly. `--fill <book> <dir>` prints the copy's path (the `:ad`-style jumps use it)
   Gate: `test/check-workbench.sh` (`make workbench`, CI job `workbench`)
 - `offensive/tmux/tmux-eng.sh` — fuzzy engagement-session switcher (the offensive twin of Core's `tmux-sesh.sh`), invoked by the `prefix + e` popup in `offensive/offensive.conf`
 - `PURPLE-TEAM.md` — defensive mirror of `hacktheplanet`: Splunk/Sentinel detections + Windows event-ID reference per attack (from TrustedSec's Actionable Purple Teaming, BH USA 2023)

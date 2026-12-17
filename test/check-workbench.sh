@@ -96,6 +96,31 @@ vim.cmd("normal! gg")
 vim.fn.cursor(first, 1)
 key("<F2>")
 out:write("f2_closes " .. tostring(vim.fn.foldclosed(first) == first) .. "\n")
+-- every section opens onto something readable: with sections open and notes folded,
+-- each shows at least one non-blank line (a section that was ALL notes used to open
+-- onto a lone "▸ N lines" row and look empty)
+vim.wo.foldlevel = 1
+local empty = 0
+for _, m in ipairs(marks) do
+	local seen = false
+	local k = m + 1
+	while k <= vim.fn.line("$") and vim.fn.getline(k) ~= string.rep("/", 40) do
+		if vim.fn.foldclosed(k) == -1 and vim.fn.getline(k):match("%S") then seen = true break end
+		k = k + 1
+	end
+	if not seen then empty = empty + 1 end
+end
+out:write("empty_sections " .. empty .. "\n")
+-- F2 on a closed note opens the NOTE, and leaves its section open
+local note
+for k = 1, vim.fn.line("$") do
+	if vim.fn.foldlevel(k) == 2 and vim.fn.foldclosed(k) == k then note = k break end
+end
+if note then
+	vim.fn.cursor(note, 1)
+	key("<F2>")
+	out:write("f2_note " .. tostring(vim.fn.foldclosed(note) == -1 and vim.fn.foldlevel(note) == 2) .. "\n")
+end
 out:close()
 vim.cmd("qa!")
 EOF
@@ -123,6 +148,10 @@ EOF
 		grep -q '^f3_close_all true' "$r" && ok "$ref: F3 closes all" || bad "$ref: F3 close-all"
 		grep -q '^f3_open_all true' "$r" && ok "$ref: F3 opens all" || bad "$ref: F3 open-all"
 		grep -q '^f2_closes true' "$r" && ok "$ref: F2 closes the section" || bad "$ref: F2 did not close"
+		grep -q '^empty_sections 0$' "$r" && ok "$ref: every section opens onto readable lines" || bad "$ref: $(grep '^empty_sections' "$r") section(s) open onto notes rows only"
+		if grep -q '^f2_note' "$r"; then
+			grep -q '^f2_note true' "$r" && ok "$ref: F2 on a folded note opens the note" || bad "$ref: F2 on a note did not open it"
+		fi
 	done
 fi
 
@@ -132,7 +161,7 @@ if ! command -v tmux >/dev/null 2>&1; then
 else
 	H="$TMP/home"
 	mkdir -p "$H/labs/forest/scope" "$H/labs/forest/recon" "$H/nobox"
-	: >"$H/labs/forest/scope/scope.txt"
+	printf 'LAB        : forest\nHOSTNAME   : forest\nDOMAIN     : htb.local\n\nIN SCOPE   : 10.10.10.161\n' >"$H/labs/forest/scope/scope.txt"
 	ln -s "$ROOT/offensive/hacktheplanet" "$H/hacktheplanet"
 	ln -s "$ROOT/offensive/activedirectory" "$H/ad"
 	# A stub stands in for nvim in the panes (it just sleeps), so this leg needs no
@@ -156,28 +185,51 @@ else
 	[[ "$out" == *rc=0* ]] && ok "splits from inside the box (found via scope/scope.txt)" || bad "layout failed: $out"
 	[[ "$(tm display-message -p -t t:0 '#{window_panes}')" == 3 ]] && ok "three panes" || bad "pane count $(tm display-message -p -t t:0 '#{window_panes}')"
 	starts="$(tm list-panes -t t:0 -F '#{pane_start_command}')"
-	[[ "$starts" == *hacktheplanet* && "$starts" == *handbook.lua* ]] && ok "handbook pane: hacktheplanet with the fold view" || bad "handbook pane: $starts"
+	[[ "$starts" == *labs/forest/hacktheplanet.filled* && "$starts" == *handbook.lua* ]] && ok "handbook pane: the box's filled copy with the fold view" || bad "handbook pane: $starts"
+	[[ "$starts" != *"nvim -R"* ]] && ok "the filled copy opens writable" || bad "copy opened read-only: $starts"
 	[[ "$starts" == *labs/forest/notes.md* ]] && ok "notes pane: the box's notes.md" || bad "notes pane: $starts"
+	[[ "$starts" == *"colorcolumn=80"* && "$starts" == *signcolumn=yes* ]] && ok "notes pane: gutter + 80-column marker on" || bad "notes pane options: $starts"
+	cp_="$H/labs/forest/hacktheplanet.filled"
+	if [[ -f "$cp_" ]]; then
+		ok "copied hacktheplanet into the box"
+		grep -q '10\.10\.10\.161' "$cp_" && ! grep -q '<ip_address>' "$cp_" && ok "copy: <ip_address> filled from IN SCOPE" || bad "copy: <ip_address> not filled"
+		grep -q 'htb\.local' "$cp_" && ! grep -q '<domain>' "$cp_" && ok "copy: <domain> filled from DOMAIN" || bad "copy: <domain> not filled"
+		grep -q '<user>' "$cp_" && ok "copy: tokens it cannot know stay as tokens" || bad "copy: <user> was touched"
+		! grep -q '10\.10\.10\.161' "$ROOT/offensive/hacktheplanet" && ok "the tracked reference is untouched" || bad "the IP leaked into the tracked reference"
+	else
+		bad "no filled copy at $cp_"
+	fi
+	lw="$(tm display-message -p -t t:0.0 '#{pane_width}')"
+	rw="$(tm display-message -p -t t:0.1 '#{pane_width}')"
+	[[ "$rw" -eq 86 ]] && ok "right column = gutter 6 + 80 on a wide window ($rw/200)" || bad "right column $rw/200, want 86"
+	[[ "$(tm display-message -p -t t:0.2 '#{pane_width}')" -eq "$rw" ]] && ok "notes pane the same width" || bad "notes pane width differs"
 	[[ -f "$H/labs/forest/notes.md" ]] && ok "notes.md created when missing" || bad "notes.md not created"
 	[[ "$(tm show-environment -t t ENGAGEMENT)" == "ENGAGEMENT=$H/labs/forest" ]] && ok "session \$ENGAGEMENT set to the box" || bad "ENGAGEMENT: $(tm show-environment -t t ENGAGEMENT)"
 	[[ "$(tm display-message -p -t t:0 '#{pane_index}')" == 0 ]] && ok "focus left on the shell pane" || bad "focus moved off the shell"
-	lw="$(tm display-message -p -t t:0.0 '#{pane_width}')"
-	[[ "$lw" -ge 110 && "$lw" -le 130 ]] && ok "shell pane ~60% wide on a wide window ($lw/200)" || bad "shell pane width $lw/200"
+	[[ "$lw" -ge 110 ]] && ok "shell pane takes the rest ($lw/200)" || bad "shell pane width $lw/200"
 
-	# A small (laptop) window: 40% would be 56 columns, so the right column holds 88
-	# (colorcolumn 80 + nvim's gutter) and the shell pane takes the rest.
+	# A small (laptop) window: the right column is still exactly gutter + 80, and the
+	# shell pane takes what is left.
 	tm new-session -d -s small -x 140 -y 40 -c "$H/labs/forest/recon"
 	rm -f "$TMP/rc"
 	tm run-shell -t small "HOME='$H' PATH='$TMP/bin:$PATH' '$WB' htp '$H/labs/forest' 2>/dev/null; echo rc=\$? >'$TMP/rc'"
 	sleep 0.5
 	rw="$(tm display-message -p -t small:0.1 '#{pane_width}')"
-	[[ "$rw" -ge 88 ]] && ok "small window: right column keeps >= 88 columns ($rw/140)" || bad "small window: right column only $rw/140"
+	[[ "$rw" -eq 86 ]] && ok "small window: right column still 86 ($rw/140)" || bad "small window: right column $rw/140, want 86"
 	tm kill-session -t small
+
+	# Re-filling keeps what you wrote in the copy, and fills a token added since.
+	echo "MY-OWN-NOTE" >>"$cp_"
+	got="$(HOME="$H" PATH="$TMP/bin:$PATH" TMUX='' "$WB" --fill ad "$H/labs/forest/recon" 2>/dev/null || true)"
+	[[ "$got" == "$H/labs/forest/activedirectory.filled" && -f "$got" ]] && ok "--fill (no tmux needed) prints the copy for :ad" || bad "--fill printed '$got'"
+	[[ -f "$got" ]] && grep -q '10\.10\.10\.161' "$got" && ! grep -q '<dc-ip>' "$got" && ok "ad copy: <dc-ip> filled too" || bad "ad copy: <dc-ip> not filled"
+	HOME="$H" PATH="$TMP/bin:$PATH" TMUX='' "$WB" --fill htp "$H/labs/forest" >/dev/null 2>&1 || true
+	grep -q 'MY-OWN-NOTE' "$cp_" && ok "re-filling keeps your edits in the copy" || bad "re-fill clobbered the copy"
 
 	out="$(run ad "'$H/labs/forest'")"
 	sleep 0.5
 	[[ "$(tm list-windows -t t | wc -l)" -eq 2 ]] && ok "an already-split window gets a NEW window" || bad "did not open a new window"
-	[[ "$(tm list-panes -t t:1 -F '#{pane_start_command}')" == *"/ad"* ]] && ok "workbench ad opens the AD handbook" || bad "ad handbook not opened"
+	[[ "$(tm list-panes -t t:1 -F '#{pane_start_command}')" == *activedirectory.filled* ]] && ok "workbench ad opens the AD handbook's filled copy" || bad "ad handbook not opened"
 
 	out="$(run htp "'$H/nobox'")"
 	[[ "$out" == *rc=1* ]] && ok "refuses outside a lab/engagement" || bad "ran outside a box: $out"
