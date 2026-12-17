@@ -74,10 +74,20 @@ release line.
 
 ### Fixed
 
-- **`workbench` right column fits an 80-column line.** The handbook/notes column was a flat
-  40% of the window, which on a laptop screen cut it below nvim's 80-column marker. It is
-  now 40% but at least 88 columns (`colorcolumn=80` plus the line-number and sign
-  gutter), and the shell pane gives up the difference; `WORKBENCH_RIGHT_MIN` overrides.
+- **`workbench` right column is exactly the gutter plus 80 columns.** It was a flat 40%
+  (too narrow on a laptop), then 40% but at least 88 (too wide on a big screen, so the
+  notes ran far past the 80-column marker). It is now nvim's gutter (line numbers + sign
+  column, 6 columns on the references) plus 80, on any screen; the shell pane takes the
+  rest. `WORKBENCH_RIGHT_WIDTH` overrides. The notes pane turns line numbers, the sign
+  column and `colorcolumn=80` back on (dotfiles-nvim switches them off for markdown), so
+  both right panes end at the same edge.
+- **Handbook sections that looked empty or would not open.** A section made only of `#`
+  notes (eleven in `ippsec`, others in `c2`, `evasion`, `exploitdev`) opened onto a lone
+  "▸ N lines of notes" row, and F2 on that row closed the section instead of opening the
+  note. Notes now fold only in sections that also hold commands, and only when 3+ lines
+  long; a folded note shows its first words; F2 opens whatever is folded under the
+  cursor and closes the section only from open text. `test/check-workbench.sh` asserts
+  both on all seven references.
 
 - **The `ad` field reference named commands that don't exist.** `impacket-petitpotam`
   and `impacket-dsdump` are not real binaries (the exact kind `install/impacket-binaries.lst`
@@ -669,6 +679,15 @@ on every `companion-sync`, and the corpus is authoritative when they disagree.
   `searchsploit -u` without the privilege its root-owned checkout needs.
 
 ### Added
+
+- **`workbench` fills the handbook in for the box.** `prefix + W` (and `workbench`) copies
+  the reference into the lab or engagement as `<box>/<file>.filled` on first use and
+  fills `<ip_address>` (and `<dc-ip>`, `<target-ip>`, `<ip>`) from `IN SCOPE`,
+  `<hostname>`/`<domain>` from new `HOSTNAME`/`DOMAIN` lines that `mklab` and
+  `mkengagement` now write into `scope/scope.txt`, and `<your-ip>`/`<LHOST>` from the VPN
+  interface. The copy opens writable; re-running fills only tokens still unfilled, so
+  your edits survive. The tracked reference never sees the IP. `:ad`, `:ipp` and the
+  other in-editor jumps open the box's filled copy too (`tmux-workbench.sh --fill`).
 
 - **SOAPy — stealth AD collection over ADWS (tool-scout pick).** The first collector in
   the kit that does **not** query LDAP: it talks the ADWS SOAP endpoint (TCP 9389) every

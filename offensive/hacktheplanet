@@ -3,9 +3,11 @@ hacktheplanet — CTF / HTB / authorized-engagement command reference
 
 Setup — your target
 ++++++++++++++++++++++++++++++++++++++++
-# These files open READ-ONLY, and ~/hacktheplanet is tracked in a PUBLIC
-# repo, so typing a real IP/host/domain here and saving would publish
-# engagement data. Fill a COPY in your engagement, never this file:
+# prefix+W (or `workbench`) in a lab does this for you: it copies this
+# file into the box as hacktheplanet.filled and fills in the IP, HOSTNAME
+# and DOMAIN from scope/scope.txt plus your VPN IP. That copy is yours to
+# edit. THIS file is tracked in a PUBLIC repo: never save a real IP here.
+# By hand, outside the workbench:
 sed -e 's,<ip_address>,10.10.10.10,g' \
     -e 's,<hostname>,target,g' \
     -e 's,<domain>,corp.local,g' \
