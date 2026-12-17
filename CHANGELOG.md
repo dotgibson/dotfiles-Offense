@@ -670,7 +670,23 @@ on every `companion-sync`, and the corpus is authoritative when they disagree.
 
 ### Added
 
-- **Handbook fold keys and the `workbench` layout.** The field references were folded
+- **SOAPy — stealth AD collection over ADWS (tool-scout pick).** The first collector in
+  the kit that does **not** query LDAP: it talks the ADWS SOAP endpoint (TCP 9389) every
+  DC exposes, through the SOCKS tunnel, so it sidesteps the LDAP-query detection that
+  `bloodhound-ce-python`, `rusthound-ce` and `nxc --bloodhound` all trip — the
+  hardened-Server-2025 path the manifest's own azurehound/bloodhound notes keep flagging.
+  Added as a `→ UPSTREAM` entry in `install/offensive-packages.txt` (it's neither in Kali
+  apt nor on PyPI — `pipx install git+https://github.com/logangoins/SOAPy`; not
+  auto-installed by `--install`, same bar as sccmhunter) and a usage block in the `ad`
+  collection fold with its real flags (collect → `--show | bofhound` → BloodHound CE;
+  write SPN / shadow-cred / RBCD over the same channel).
+- **A real privesc section in the field references.** `pspy` joins linpeas in
+  `hacktheplanet`'s Linux privesc fold — the unprivileged process/cron monitor that
+  catches the root-run job a one-shot `linpeas`/`sudo -l`/crontab sweep misses — and both
+  folds now show the `hethttp`-serve-then-pull-on-target delivery pattern and the Kali
+  `peass`-apt paths (`/usr/share/peass/{linpeas,winpeas}`). linpeas/winPEAS/pspy were
+  already documented in the manifest's target-dropped block; its notes now cross-reference
+  the apt paths, and state why they stay fetch-per-engagement rather than apt install lines.
   by section, but an open section was still a wall of `#` prose with the commands
   buried in it. Opened through `htp`/`ad`/`ipp`/`xdev`/`evade`/`c2`/`cloud` in nvim,
   each now gets **F2** (open/close the section under the cursor), **F3** (close all /
