@@ -970,6 +970,20 @@ on every `companion-sync`, and the corpus is authoritative when they disagree.
 
 ### Changed
 
+- **The six remaining field references get the `hacktheplanet` treatment:
+  80 columns, linear, switchable, syntax.** `ippsec`, `activedirectory`,
+  `cloud`, `evasion`, `c2` and `exploitdev` are each rewrapped to <=80
+  display columns so no line overflows the ~88-col `workbench` pane; long
+  shell commands wrap with a `\` continuation at argument boundaries, and
+  the few genuinely unbreakable tokens (the Azure IMDSv2 token URL, the
+  fold modelines) stay long on purpose. Every cross-reference moved from
+  the `~/ad (ad)` form to the in-editor `:ad`/`:htp`/`:ipp`/`:cloud`/`:c2`/
+  `:evade`/`:xdev` jump-command form (registered by `handbook.lua`), so a
+  signpost is a command you run in place. Preambles are trimmed to the
+  F2/F3/F4 + jump note, and wordy prose is cut so commands lead. No
+  behaviour changes — the openers, fold markers and modelines are
+  untouched, and none of these six carry corpus-generated blocks.
+
 - **`hacktheplanet` reworked for the `workbench` pane: 80 columns, a linear path,
   and real syntax (pilot for the seven field references).** The file was a flat
   wall of white text that overflowed the right `workbench` pane (max line 194
