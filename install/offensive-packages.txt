@@ -97,9 +97,11 @@ bloodyad             # raw-LDAP shadow-creds / DACL / RBCD / attribute writes (+
 #                    # the superseded-account link in both directions at ticket issuance. Against a
 #                    # patched DC the original technique does not complete. The post-patch variant
 #                    # (AlteredSecurity's BetterSuccessor) needs create-dMSA rights AND GenericWrite
-#                    # on the target, and is driven by SharpSuccessor + Rubeus — NEITHER of which
-#                    # this layer ships, and neither is added here: no doc and no corpus entry names
-#                    # them. Check the DC build before you plan around this one.
+#                    # on the target, and is driven by SharpSuccessor + Rubeus. Rubeus now DOES ship
+#                    # (apt `rubeus`, Credential attacks below — added for the AD ref's Kerberos work,
+#                    # not for this), but SharpSuccessor still does not, and is not added: no doc and
+#                    # no corpus entry names it. So the post-patch variant is still not equipped out of
+#                    # the box. Check the DC build before you plan around this one.
 gpp-decrypt          # decrypt the GPP cpassword blob from SYSVOL Groups.xml (the decrypt step of the GPP attack); ships in kali-linux-default, list it for slim installs
 freerdp-x11          # xfreerdp — the RDP client for the 3389 connect line. NAME CHURN: FreeRDP 2 was freerdp2-x11/xfreerdp; FreeRDP 3 shipped as freerdp3-x11/xfreerdp3 so both could coexist; Debian then dropped the suffix again (Jan 2026) — freerdp-x11 provides `xfreerdp` and it IS FreeRDP 3. Both binaries come out of the `freerdp3` source pkg (`freerdp` as a source pkg died in 2018), and freerdp3-x11 is NOT transitional — it still ships a real /usr/bin/xfreerdp3 alongside. On an older snapshot install freerdp3-x11 and run xfreerdp3. Ships in kali-linux-default, list it for slim installs
 # kerbrute          → UPSTREAM: not in apt — grab the release binary or `go install`
@@ -725,6 +727,16 @@ mimikatz             # IS an apt package on Kali, but what it installs is WINDOW
 #                    # /usr/share/windows-resources/mimikatz — you drop them on the target, you
 #                    # don't run them here. Backs hacktheplanet's DCShadow block (lsadump::dcshadow)
 #                    # and the corpus' dcshadow / golden-ticket / silver-ticket / dpapi entries.
+rubeus               # GhostPack's C# Kerberos-abuse toolset — the Windows half the AD ref leans on
+#                    # (asktgt / overpass-the-hash / kerberoast / asreproast / s4u / tgtdeleg, and the
+#                    # unconstrained-delegation TGT `monitor` the :ad "Shadow Creds & delegation" fold
+#                    # names outright). SAME shape as mimikatz above: apt `rubeus` (Kali, 1.6.4-0kali1,
+#                    # added Apr 2025) installs a WINDOWS binary — Rubeus.exe under
+#                    # /usr/share/windows-resources/rubeus/, plus a /usr/bin/rubeus helper that shims it
+#                    # through its runner — so you drop it on the target, you don't run it here.
+#                    # kali-linux-EVERYTHING is the only metapackage whose Depends names it (the
+#                    # evilginx2 criterion; mimikatz above rides -headless and three tool metas, rubeus
+#                    # rides none of them), so a normal box has no rubeus without this line.
 # The rest of that block is doc-only — targeted-wordlist generators that beat raw
 # rockyou on corporate password policy, but that apt does not carry:
 # exrex             → UPSTREAM (pip install exrex): regex → every matching string.

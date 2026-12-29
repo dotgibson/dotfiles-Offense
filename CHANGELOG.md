@@ -680,6 +680,15 @@ on every `companion-sync`, and the corpus is authoritative when they disagree.
 
 ### Added
 
+- **Rubeus** (`install/offensive-packages.txt`, Credential attacks). Kali's apt
+  `rubeus` — GhostPack's C# Kerberos-abuse toolset, the Windows half the `:ad`
+  reference already leans on (over-pass-the-hash, S4U, kerberoast/asreproast, and
+  the unconstrained-delegation TGT `monitor` it names outright). Same shape as
+  `mimikatz`: a Windows binary dropped on the target
+  (`/usr/share/windows-resources/rubeus/Rubeus.exe` + a `/usr/bin/rubeus` shim),
+  not run on the box. `kali-linux-everything` only, so the line is required. The
+  BadSuccessor note's "SharpSuccessor + Rubeus — neither of which this layer ships"
+  is corrected: Rubeus now ships, SharpSuccessor still does not.
 - **F5 fills in the hostname and domain you enumerated.** `mklab` knows the IP, not the
   name, so `<hostname>`/`<domain>` stayed tokens in the workbench copy. Press F5 (or
   `:Fill`) in a box's filled handbook: it asks for both, fills every token in that copy
