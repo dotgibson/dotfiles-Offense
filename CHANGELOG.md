@@ -680,6 +680,11 @@ on every `companion-sync`, and the corpus is authoritative when they disagree.
 
 ### Added
 
+- **Per-host package skips** (`bootstrap.sh`, `_host_skips`). `--install` on Kali can
+  now leave a package out on one named host while the list stays whole for every other
+  box. First entry: `docker.io` on `ragnarok`, which sits on two networks and must not
+  route between them; `dockerd` turns IPv4 forwarding on at every start. A dry run
+  names what it skips.
 - **Rubeus** (`install/offensive-packages.txt`, Credential attacks). Kali's apt
   `rubeus` — GhostPack's C# Kerberos-abuse toolset, the Windows half the `:ad`
   reference already leans on (over-pass-the-hash, S4U, kerberoast/asreproast, and
