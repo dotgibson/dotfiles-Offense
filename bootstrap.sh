@@ -370,6 +370,22 @@ _install_apt_absent() {
   _pipx_install roadtx roadtx
 }
 
+# _host_skips — packages from the apt list that THIS host must not get, one per line.
+#
+# Keyed on the short hostname, for a box whose job rules a package out. The list itself
+# stays whole, so every other Kali box still gets everything. Prints nothing elsewhere.
+#
+# ragnarok sits on two networks and must never route between them. dockerd sets
+# net.ipv4.ip_forward=1 at every start, whatever sysctl.d says, so installing docker.io
+# there undoes that. --install put it back once already after it had been purged.
+_host_skips() {
+  local host
+  host="$(uname -n)"
+  case "${host%%.*}" in
+  ragnarok) echo docker.io ;;
+  esac
+}
+
 install_offensive() {
   local off_list="$DOTFILES/install/offensive-packages.txt"
 
@@ -384,6 +400,16 @@ install_offensive() {
       blib_warn "$off_list parsed to zero package names"
       return 0
     }
+    local skip p
+    local -a kept=()
+    while IFS= read -r skip; do
+      kept=()
+      for p in "${off[@]}"; do
+        [[ "$p" == "$skip" ]] || kept+=("$p")
+      done
+      off=("${kept[@]}")
+      blib_warn "skipping $skip on this host (see _host_skips in bootstrap.sh)"
+    done < <(_host_skips)
     if [[ "${BLIB_DRY:-0}" != 0 ]]; then
       blib_say "(dry run) would apt-install ${#off[@]} offensive packages (install/offensive-packages.txt)"
       blib_say "(dry run) would pipx-install (apt-absent, every route): roadrecon roadtx"
