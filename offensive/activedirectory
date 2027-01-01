@@ -156,7 +156,7 @@ impacket-getST -spn cifs/<target-fqdn> -impersonate Administrator \
 ////////////////////////////////////////
 
 
-AD CS — the certificate escalations (ESC1–ESC16)
+AD CS — the certificate escalations (ESC1–ESC17)
 ++++++++++++++++++++++++++++++++++++++++
 # AD CS misconfigs turn a low-priv user into DA via a cert that authenticates
 # as someone else. Always find first -- certipy names the ESC for you.

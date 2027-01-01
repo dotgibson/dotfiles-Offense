@@ -424,7 +424,7 @@ ldapsearch -x -H ldap://<ip_address> -D '<user>@<domain>' -w '<password>' \
 Active Directory — attack paths
 ++++++++++++++++++++++++++++++++++++++++
 # -> This section is the quick per-port version. The FULL attack-path
-#    reference (ESC1-16, delegation, ACL abuse, trusts, Entra) is :ad.
+#    reference (ESC1-17, delegation, ACL abuse, trusts, Entra) is :ad.
 
 # Map the domain (`bhce` wraps the CE-ready collection):
 bhce <ip_address> <user> <password> <domain>
@@ -783,7 +783,7 @@ Reference
 # PayloadsAllTheThings                         (revshells, injections)
 #
 # The other references (type the command to jump — see THE PATH at top):
-#   :ad      full AD & Entra attack paths (ESC1-16, delegation, trusts)
+#   :ad      full AD & Entra attack paths (ESC1-17, delegation, trusts)
 #   :cloud   AWS / Azure / Entra attack paths
 #   :ipp     THE METHOD: recon loop, shell stabilization, unsticking
 #   :xdev    binary exploitation: BOF/SEH/egghunter/ROP

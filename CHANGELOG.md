@@ -74,6 +74,13 @@ release line.
 
 ### Fixed
 
+- **Doc-count drift (#362, #363).** The AD CS escalation range is now **ESC1–17** across the
+  `ad` / `hacktheplanet` / `ippsec` field references and `CLAUDE.md` (certipy v5.1.0 added
+  ESC17, the WSUS/HTTPS template abuse), and `install/offensive-packages.txt`'s cloud block
+  now says **62** companion red entries are cloud/SaaS/CI-CD (was a stale 59). `#364` (the
+  offensive-docs routine) is closed — its weekly run is filtered by the cyber-safety gate and
+  it was the same orphaned routine the fleet-trim removed elsewhere.
+
 - **`workbench` right column is exactly the gutter plus 80 columns.** It was a flat 40%
   (too narrow on a laptop), then 40% but at least 88 (too wide on a big screen, so the
   notes ran far past the 80-column marker). It is now nvim's gutter (line numbers + sign
