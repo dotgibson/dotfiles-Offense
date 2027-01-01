@@ -230,7 +230,7 @@ Reference
 #
 # Jump to another ref (type the command):
 #   :htp     per-service copy-paste command syntax -- the COMMANDS
-#   :ad      full AD & Entra attack paths (ESC1-16, trusts)
+#   :ad      full AD & Entra attack paths (ESC1-17, trusts)
 #   :cloud   AWS / Azure / Entra attack paths
 #   :evade   AV/AMSI/AppLocker evasion, client-side, injection
 #   :xdev    binary exploitation: BOF/SEH/egghunter/ROP
